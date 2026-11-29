@@ -648,3 +648,97 @@ export function formatDocIconHtml(icon?: string): string {
     return DEFAULT_DOC_ICON_SVG;
   }
 }
+
+export type SyOperation = {
+  action: string;
+  id?: string;
+  data?: unknown;
+  retData?: unknown;
+};
+
+export type SySaveDocSource = {
+  doOperations?: SyOperation[] | null;
+  undoOperations?: SyOperation[] | null;
+};
+
+export type SySaveDocPayload = {
+  rootID?: string;
+  sources?: SySaveDocSource[] | null;
+};
+
+const HEADING_CONTAINER_TYPES = new Set([
+  "NodeDocument",
+  "NodeList",
+  "NodeListItem",
+  "NodeSuperBlock"
+]);
+
+export function operationDataHasHeading(data: unknown): boolean {
+  if (typeof data !== "string" || !data.includes("NodeHeading")) {
+    return false;
+  }
+  if (typeof document !== "undefined" && typeof document.createElement === "function") {
+    const template = document.createElement("template");
+    template.innerHTML = data;
+    return Boolean(template.content.querySelector('[data-type="NodeHeading"]'));
+  }
+  return /data-type=["']NodeHeading["']/.test(data);
+}
+
+export function operationDataIsHeadingContainer(data: unknown): boolean {
+  if (typeof data !== "string") {
+    return false;
+  }
+  const match = data.match(/^\s*<[^>]*\bdata-type=(["'])([^"']+)\1/);
+  return match ? HEADING_CONTAINER_TYPES.has(match[2]) : false;
+}
+
+export function operationsMayChangeOutline(
+  operations?: SyOperation[] | null,
+  headingIDs: Set<string> = new Set()
+): boolean {
+  if (!operations || !Array.isArray(operations) || operations.length === 0) {
+    return false;
+  }
+  return operations.some((operation) => {
+    if (!operation || typeof operation !== "object") {
+      return false;
+    }
+    if (
+      [
+        "append",
+        "delete",
+        "move",
+        "moveOutlineHeading",
+        "swapBlockRef",
+        "convertList"
+      ].includes(operation.action)
+    ) {
+      return true;
+    }
+    if (operation.action === "update" && operation.id && headingIDs.has(operation.id)) {
+      return true;
+    }
+    return (
+      ["appendInsert", "insert", "prependInsert", "update"].includes(operation.action) &&
+      (operationDataHasHeading(operation.data) ||
+        (operation.action === "update" && operationDataIsHeadingContainer(operation.data)))
+    );
+  });
+}
+
+export function saveDocMayChangeOutline(
+  payload: SySaveDocPayload | null | undefined,
+  currentDocId: string,
+  headingIDs: Set<string> = new Set()
+): boolean {
+  if (!payload || !currentDocId || payload.rootID !== currentDocId || !Array.isArray(payload.sources)) {
+    return false;
+  }
+  return payload.sources.some((source) => {
+    return (
+      operationsMayChangeOutline(source?.doOperations, headingIDs) ||
+      operationsMayChangeOutline(source?.undoOperations, headingIDs)
+    );
+  });
+}

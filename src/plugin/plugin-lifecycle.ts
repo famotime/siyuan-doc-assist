@@ -302,6 +302,16 @@ export default class DocLinkToolkitPlugin extends Plugin {
     this.dynamicOutlineController.syncActiveEditor(protyle);
   };
 
+  private readonly onWsMain = (event: CustomEvent<{ cmd: string; data: any }>) => {
+    const detail = event?.detail;
+    if (!detail) {
+      return;
+    }
+    if (detail.cmd === "savedoc") {
+      this.dynamicOutlineController.notifyDocSaved(detail.data);
+    }
+  };
+
   private readonly onEditorTitleMenu = (event: CustomEvent<{
     menu?: {
       addSeparator: () => void;
@@ -431,6 +441,7 @@ export default class DocLinkToolkitPlugin extends Plugin {
     bindPluginLifecycleEvents(this.eventBus, {
       onSwitchProtyle: this.onSwitchProtyle,
       onEditorTitleMenu: this.onEditorTitleMenu,
+      onWsMain: this.onWsMain,
       onContentMenu: this.onContentMenu,
       onDocTreeMenu: this.onDocTreeMenu,
       onBlockIconMenu: this.onBlockIconMenu
@@ -496,6 +507,7 @@ export default class DocLinkToolkitPlugin extends Plugin {
     unbindPluginLifecycleEvents(this.eventBus, {
       onSwitchProtyle: this.onSwitchProtyle,
       onEditorTitleMenu: this.onEditorTitleMenu,
+      onWsMain: this.onWsMain,
       onContentMenu: this.onContentMenu,
       onDocTreeMenu: this.onDocTreeMenu,
       onBlockIconMenu: this.onBlockIconMenu

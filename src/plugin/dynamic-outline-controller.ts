@@ -11,7 +11,9 @@ import {
   normalizeDynamicOutlineViewModes,
   OpenDocTabItem,
   ProgressAnchor,
-  RecentDocItem
+  RecentDocItem,
+  saveDocMayChangeOutline,
+  SySaveDocPayload
 } from "@/core/dynamic-outline-core";
 import { KeyInfoFilter, KeyInfoItem, resolveKeyInfoTypeLabel } from "@/core/key-info-core";
 import { ProtyleLike } from "@/plugin/doc-context";
@@ -67,7 +69,6 @@ export class DynamicOutlineController {
   private scrollContainer?: HTMLElement;
   private additionalScrollContainer?: HTMLElement;
   private onScrollHandler?: () => void;
-  private onInputHandler?: (event: Event) => void;
   private currentItems: DynamicOutlineItem[] = [];
   private posRatioByBlockId = new Map<string, number>();
   private allItemsAreHeadings = true;
@@ -110,15 +111,37 @@ export class DynamicOutlineController {
     this.mount(protyleElement, targetProtyle);
   }
 
-  public notifyDocEdited(event?: Event) {
+  public notifyDocSaved(payload: SySaveDocPayload) {
     const config = this.deps.getConfig();
     if (!config.enabled || this.deps.isMobile() || !this.view) {
       return;
     }
-    if (!this.shouldRefreshOutlineOnInput(event, config.followKeyInfo)) {
+
+    const currentDocId = this.deps.getCurrentDocId();
+    const headingIDs = new Set<string>();
+    for (const item of this.currentItems) {
+      if (item.type === "title" && item.blockId) {
+        headingIDs.add(item.blockId);
+      }
+    }
+
+    if (!saveDocMayChangeOutline(payload, currentDocId, headingIDs)) {
       return;
     }
 
+    this.scheduleDebouncedRefresh(300);
+  }
+
+  public notifyDocEdited(_event?: Event) {
+    const config = this.deps.getConfig();
+    if (!config.enabled || this.deps.isMobile() || !this.view) {
+      return;
+    }
+
+    this.scheduleDebouncedRefresh(300);
+  }
+
+  private scheduleDebouncedRefresh(delayMs = 300) {
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
     }
@@ -126,41 +149,7 @@ export class DynamicOutlineController {
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = null;
       void this.refreshData();
-    }, 1500);
-  }
-
-  private shouldRefreshOutlineOnInput(event: Event | undefined, followKeyInfo: boolean): boolean {
-    if (followKeyInfo || !event) {
-      return true;
-    }
-    const inputType = typeof (event as InputEvent).inputType === "string" ?
-        (event as InputEvent).inputType :
-      "";
-    const isPlainTextTyping =
-      inputType === "insertText" ||
-      inputType === "insertCompositionText" ||
-      inputType === "insertReplacementText";
-    if (!isPlainTextTyping) {
-      return true;
-    }
-
-    const rawTarget = event.target as Node | null;
-    const anchorNode =
-      rawTarget ||
-      (typeof document !== "undefined" ? document.getSelection?.()?.anchorNode ?? null : null);
-    let targetEl: HTMLElement | null = null;
-    if (anchorNode) {
-      targetEl = anchorNode.nodeType === 1 ? (anchorNode as HTMLElement) : anchorNode.parentElement;
-    }
-    const blockEl = targetEl?.closest?.("[data-node-id]") as HTMLElement | null;
-    if (!blockEl) {
-      return true;
-    }
-    if (blockEl.getAttribute("data-type") === "NodeHeading") {
-      return true;
-    }
-    const blockText = (blockEl.textContent || "").trimStart();
-    return blockText.startsWith("#");
+    }, delayMs);
   }
 
   public notifyClipboardChanged(items: ClipboardHistoryItem[]) {
@@ -327,11 +316,6 @@ export class DynamicOutlineController {
     if (this.additionalScrollContainer) {
       this.additionalScrollContainer.addEventListener("scroll", this.onScrollHandler, { passive: true });
     }
-
-    this.onInputHandler = (event: Event) => {
-      this.notifyDocEdited(event);
-    };
-    protyleElement.addEventListener("input", this.onInputHandler, { passive: true });
 
     void this.refreshData(protyle);
   }
@@ -621,10 +605,6 @@ export class DynamicOutlineController {
       this.additionalScrollContainer.removeEventListener("scroll", this.onScrollHandler);
     }
 
-    if (this.currentProtyleElement && this.onInputHandler) {
-      this.currentProtyleElement.removeEventListener("input", this.onInputHandler);
-    }
-
     this.view?.destroy();
     this.view = undefined;
     this.activeProtyle = undefined;
@@ -632,7 +612,6 @@ export class DynamicOutlineController {
     this.scrollContainer = undefined;
     this.additionalScrollContainer = undefined;
     this.onScrollHandler = undefined;
-    this.onInputHandler = undefined;
     this.currentItems = [];
     this.posRatioByBlockId.clear();
     this.allItemsAreHeadings = true;

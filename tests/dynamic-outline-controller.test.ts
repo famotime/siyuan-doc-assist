@@ -452,22 +452,11 @@ describe("dynamic-outline-controller", () => {
     }
   });
 
-  test("skips plain paragraph typing input in pure outline mode but refreshes on heading edit or followKeyInfo mode", async () => {
+  test("skips plain paragraph savedoc transaction but refreshes on heading change or structural operations", async () => {
     const fetchDocOutline = vi.fn().mockResolvedValue({
       items: [{ id: "o-1", blockId: "b-1", text: "标题", type: "title", level: 1, order: 0 }]
     });
     deps.fetchDocOutline = fetchDocOutline;
-
-    const wysiwyg = mockProtyleEl.querySelector(".protyle-wysiwyg") as HTMLElement;
-    const pBlock = document.createElement("div");
-    pBlock.setAttribute("data-type", "NodeParagraph");
-    pBlock.setAttribute("data-node-id", "p-1");
-    pBlock.textContent = "普通段落正文";
-    const hBlock = document.createElement("div");
-    hBlock.setAttribute("data-type", "NodeHeading");
-    hBlock.setAttribute("data-node-id", "b-1");
-    hBlock.textContent = "标题";
-    wysiwyg.append(pBlock, hBlock);
 
     const controller = new DynamicOutlineController(deps);
     controller.syncActiveEditor();
@@ -475,32 +464,61 @@ describe("dynamic-outline-controller", () => {
       expect(fetchDocOutline).toHaveBeenCalledTimes(1);
     });
 
-    // 普通段落中纯文本输入 -> 跳过大纲刷新
-    const textInputInParagraph = new Event("input", { bubbles: true }) as any;
-    textInputInParagraph.inputType = "insertText";
-    pBlock.dispatchEvent(textInputInParagraph);
-    vi.advanceTimersByTime(1600);
+    // 1. 普通段落纯文本修改事务 -> 跳过大纲刷新
+    controller.notifyDocSaved({
+      rootID: "doc-123",
+      sources: [
+        {
+          doOperations: [
+            { action: "update", id: "p-1", data: '<div data-node-id="p-1" data-type="NodeParagraph">段落</div>' }
+          ]
+        }
+      ]
+    });
+    vi.advanceTimersByTime(350);
     expect(fetchDocOutline).toHaveBeenCalledTimes(1);
 
-    // 段落中键入 # 前缀 -> 触发大纲刷新
-    pBlock.textContent = "# 新标题";
-    pBlock.dispatchEvent(textInputInParagraph);
-    vi.advanceTimersByTime(1600);
+    // 2. 标题块更新事务 -> 300ms 防抖后触发刷新
+    controller.notifyDocSaved({
+      rootID: "doc-123",
+      sources: [
+        {
+          doOperations: [
+            { action: "update", id: "b-1" }
+          ]
+        }
+      ]
+    });
+    vi.advanceTimersByTime(350);
     expect(fetchDocOutline).toHaveBeenCalledTimes(2);
 
-    // 标题块内输入 -> 触发大纲刷新
-    const textInputInHeading = new Event("input", { bubbles: true }) as any;
-    textInputInHeading.inputType = "insertText";
-    hBlock.dispatchEvent(textInputInHeading);
-    vi.advanceTimersByTime(1600);
+    // 3. 结构性删除/移动操作事务 -> 触发刷新
+    controller.notifyDocSaved({
+      rootID: "doc-123",
+      sources: [
+        {
+          doOperations: [
+            { action: "delete", id: "any-block" }
+          ]
+        }
+      ]
+    });
+    vi.advanceTimersByTime(350);
     expect(fetchDocOutline).toHaveBeenCalledTimes(3);
 
-    // followKeyInfo 模式下普通段落输入也刷新
-    configState.followKeyInfo = true;
-    pBlock.textContent = "普通段落加粗";
-    pBlock.dispatchEvent(textInputInParagraph);
-    vi.advanceTimersByTime(1600);
-    expect(deps.fetchDocKeyInfo).toHaveBeenCalledTimes(1);
+    // 4. 其他文档的保存事务 -> 不触发刷新
+    controller.notifyDocSaved({
+      rootID: "doc-other",
+      sources: [
+        {
+          doOperations: [
+            { action: "delete", id: "b-1" }
+          ]
+        }
+      ]
+    });
+    vi.advanceTimersByTime(350);
+    expect(fetchDocOutline).toHaveBeenCalledTimes(3);
 
     controller.destroy();
   });

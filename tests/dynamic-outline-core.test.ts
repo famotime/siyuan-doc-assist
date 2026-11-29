@@ -15,9 +15,11 @@ import {
   formatDocIconHtml,
   highlightMatchRanges,
   OpenDocTabItem,
+  operationsMayChangeOutline,
   parseHeadingLevel,
   RecentDocItem,
-  sampleMinimapTicks
+  sampleMinimapTicks,
+  saveDocMayChangeOutline
 } from "@/core/dynamic-outline-core";
 
 describe("dynamic-outline-core", () => {
@@ -451,6 +453,89 @@ describe("dynamic-outline-core", () => {
         topSpacerHeight: 95 * 31,
         bottomSpacerHeight: (500 - 115) * 31
       });
+    });
+  });
+
+  describe("operationsMayChangeOutline & saveDocMayChangeOutline", () => {
+    test("detects structural operations like delete, move, append", () => {
+      expect(operationsMayChangeOutline([{ action: "delete", id: "b1" }])).toBe(true);
+      expect(operationsMayChangeOutline([{ action: "move", id: "b2" }])).toBe(true);
+      expect(operationsMayChangeOutline([{ action: "moveOutlineHeading", id: "b3" }])).toBe(true);
+      expect(operationsMayChangeOutline([{ action: "append", id: "b4" }])).toBe(true);
+      expect(operationsMayChangeOutline([{ action: "convertList", id: "b5" }])).toBe(true);
+    });
+
+    test("detects heading update when id matches existing heading ids", () => {
+      const headingIDs = new Set(["heading-1", "heading-2"]);
+      expect(operationsMayChangeOutline([{ action: "update", id: "heading-1" }], headingIDs)).toBe(true);
+      expect(operationsMayChangeOutline([{ action: "update", id: "paragraph-1" }], headingIDs)).toBe(false);
+    });
+
+    test("detects newly inserted or converted heading blocks in operation data", () => {
+      const headingHtml = '<div data-node-id="new-h" data-type="NodeHeading" data-subtype="h2">Title</div>';
+      expect(operationsMayChangeOutline([{ action: "insert", data: headingHtml }])).toBe(true);
+      expect(operationsMayChangeOutline([{ action: "update", data: headingHtml }])).toBe(true);
+      expect(operationsMayChangeOutline([{ action: "appendInsert", data: headingHtml }])).toBe(true);
+
+      const paragraphHtml = '<div data-node-id="new-p" data-type="NodeParagraph">Normal text</div>';
+      expect(operationsMayChangeOutline([{ action: "insert", data: paragraphHtml }])).toBe(false);
+      expect(operationsMayChangeOutline([{ action: "update", data: paragraphHtml }])).toBe(false);
+    });
+
+    test("handles empty or invalid inputs gracefully", () => {
+      expect(operationsMayChangeOutline(null)).toBe(false);
+      expect(operationsMayChangeOutline([])).toBe(false);
+      expect(operationsMayChangeOutline(undefined)).toBe(false);
+    });
+
+    test("saveDocMayChangeOutline checks rootID and sources", () => {
+      const headingIDs = new Set(["h-1"]);
+      const currentDocId = "doc-123";
+
+      // 不同文档不触发
+      expect(
+        saveDocMayChangeOutline(
+          { rootID: "doc-other", sources: [{ doOperations: [{ action: "delete" }] }] },
+          currentDocId,
+          headingIDs
+        )
+      ).toBe(false);
+
+      // 当前文档但仅普通文本更新不触发
+      expect(
+        saveDocMayChangeOutline(
+          {
+            rootID: currentDocId,
+            sources: [{ doOperations: [{ action: "update", id: "para-99", data: "<div>text</div>" }] }]
+          },
+          currentDocId,
+          headingIDs
+        )
+      ).toBe(false);
+
+      // 当前文档且 doOperations 包含标题变更
+      expect(
+        saveDocMayChangeOutline(
+          {
+            rootID: currentDocId,
+            sources: [{ doOperations: [{ action: "update", id: "h-1" }] }]
+          },
+          currentDocId,
+          headingIDs
+        )
+      ).toBe(true);
+
+      // 当前文档且 undoOperations 包含标题变更（如撤销）
+      expect(
+        saveDocMayChangeOutline(
+          {
+            rootID: currentDocId,
+            sources: [{ undoOperations: [{ action: "delete" }] }]
+          },
+          currentDocId,
+          headingIDs
+        )
+      ).toBe(true);
     });
   });
 });
