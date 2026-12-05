@@ -18,10 +18,13 @@ import { getSelectedBlockIds, resolveCurrentBlockId } from "@/plugin/action-runn
 import { PartialActionHandlerMap } from "@/plugin/action-runner-dispatcher";
 import { ProtyleLike } from "@/plugin/doc-context";
 import {
+  applyFetchedTitlesToCandidates,
   convertTextToLinkInMarkdown,
   findCandidatesInMarkdown,
+  shouldFetchWebTitle,
   TextToLinkCandidate
 } from "@/core/text-to-link-core";
+import { fetchWebTitlesForCandidates } from "@/services/text-to-link-service";
 import { openTextToLinkDialog } from "@/ui/text-to-link-dialog";
 import { applyMarkdownTransformToBlocks } from "@/plugin/action-runner-block-transform";
 
@@ -114,6 +117,7 @@ function resolveTextFromProtyle(docId: string, protyle?: ProtyleLike): string | 
 export function createInsertActionHandlers(deps?: {
   shouldAutoConfirm?: () => boolean;
   isFullDocScope?: () => boolean;
+  setBusy?: (busy: boolean) => void;
 }): PartialActionHandlerMap {
   return {
     "set-selection-as-title": async (docId, protyle) => {
@@ -210,16 +214,36 @@ export function createInsertActionHandlers(deps?: {
         const noUrlMsg = "当前文档未检测到需要转换的纯文本 URL";
         showMessage(noUrlMsg, 4000, "info");
         return { ok: false, errorCode: "execution-failed", message: noUrlMsg };
-        return;
       }
 
+      const fetchableUrlCount = new Set(
+        allCandidates
+          .map((cand) => cand.targetUrl)
+          .filter((url) => shouldFetchWebTitle(url))
+      ).size;
+
+      let titleByUrl = new Map<string, string>();
+      if (fetchableUrlCount > 0) {
+        deps?.setBusy?.(true);
+        showMessage(`检测到 ${fetchableUrlCount} 个网页链接，正在抓取网页标题...`, 3000, "info");
+        try {
+          titleByUrl = await fetchWebTitlesForCandidates(allCandidates);
+        } catch {
+          titleByUrl = new Map<string, string>();
+        } finally {
+          deps?.setBusy?.(false);
+        }
+      }
+
+      const resolvedCandidates = applyFetchedTitlesToCandidates(allCandidates, titleByUrl);
+
       if (deps?.shouldAutoConfirm?.()) {
-        const allOriginalUrls = new Set(allCandidates.map((c) => c.originalUrl));
+        const allOriginalUrls = new Set(resolvedCandidates.map((c) => c.originalUrl));
         const report = await applyMarkdownTransformToBlocks({
           blocks: targetBlocks,
           isHighRisk: () => false,
           transform: (source) => {
-            const res = convertTextToLinkInMarkdown(source, allOriginalUrls);
+            const res = convertTextToLinkInMarkdown(source, allOriginalUrls, titleByUrl);
             return { markdown: res.markdown, changedCount: res.replacedCount };
           },
           updateBlockMarkdown,
@@ -237,13 +261,13 @@ export function createInsertActionHandlers(deps?: {
       }
 
       openTextToLinkDialog({
-        candidates: allCandidates,
+        candidates: resolvedCandidates,
         onConfirm: async (selectedOriginalUrls) => {
           const report = await applyMarkdownTransformToBlocks({
             blocks: targetBlocks,
             isHighRisk: () => false,
             transform: (source) => {
-              const res = convertTextToLinkInMarkdown(source, selectedOriginalUrls);
+              const res = convertTextToLinkInMarkdown(source, selectedOriginalUrls, titleByUrl);
               return { markdown: res.markdown, changedCount: res.replacedCount };
             },
             updateBlockMarkdown,

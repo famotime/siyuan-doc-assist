@@ -1,10 +1,13 @@
 import { describe, expect, test } from "vitest";
 import {
+  applyFetchedTitlesToCandidates,
   convertTextToLinkInMarkdown,
   extractDomainFromUrl,
   extractLinkTextFromUrl,
   findCandidatesInMarkdown,
-  sanitizeUrlMatch
+  sanitizeMarkdownLinkText,
+  sanitizeUrlMatch,
+  shouldFetchWebTitle
 } from "@/core/text-to-link-core";
 
 describe("text-to-link-core", () => {
@@ -216,6 +219,66 @@ HTML 链接：<a href="https://html-link.com">点击</a>
       const { markdown: result, replacedCount } = convertTextToLinkInMarkdown(markdown, selectedUrls);
       expect(replacedCount).toBe(1);
       expect(result).toBe("相关仓库：[srt-whiteboard-animation](https://github.com/geeklee/srt-whiteboard-animation)，欢迎 Star！");
+    });
+
+    test("传入抓取到的网页标题映射时生成 [Title](url)，未命中 URL 平滑回退默认文案", () => {
+      const markdown = "参考 https://example.com/article 以及 github.com/owner/repo 和 mailto:a@b.com。";
+      const selectedUrls = new Set([
+        "https://example.com/article",
+        "github.com/owner/repo",
+        "mailto:a@b.com"
+      ]);
+      const titleMap = new Map<string, string>([
+        ["https://example.com/article", "[精选] Deep Dive: Web Links\nGuide"]
+      ]);
+
+      const { markdown: result, replacedCount } = convertTextToLinkInMarkdown(
+        markdown,
+        selectedUrls,
+        titleMap
+      );
+      expect(replacedCount).toBe(3);
+      expect(result).toBe(
+        "参考 [\\[精选\\] Deep Dive: Web Links Guide](https://example.com/article) 以及 [repo](https://github.com/owner/repo) 和 [b.com](mailto:a@b.com)。"
+      );
+    });
+  });
+
+  describe("sanitizeMarkdownLinkText & shouldFetchWebTitle & applyFetchedTitlesToCandidates", () => {
+    test("清洗 Markdown 链接标题中的换行、方括号与超长文本", () => {
+      expect(sanitizeMarkdownLinkText("  Hello \n\t [World]  ", "fallback")).toBe("Hello \\[World\\]");
+      expect(sanitizeMarkdownLinkText("   ", "fallback")).toBe("fallback");
+      const longTitle = "A".repeat(130);
+      expect(sanitizeMarkdownLinkText(longTitle, "fallback")).toBe(`${"A".repeat(120)}...`);
+    });
+
+    test("仅对外部非静态资源的 http/https URL 启用网页标题抓取", () => {
+      expect(shouldFetchWebTitle("https://example.com/post")).toBe(true);
+      expect(shouldFetchWebTitle("www.example.com/docs")).toBe(true);
+      expect(shouldFetchWebTitle("http://192.168.1.20:8080/wiki")).toBe(true);
+      expect(shouldFetchWebTitle("mailto:user@example.com")).toBe(false);
+      expect(shouldFetchWebTitle("http://localhost:3000/test")).toBe(false);
+      expect(shouldFetchWebTitle("http://127.0.0.1:6806")).toBe(false);
+      expect(shouldFetchWebTitle("https://example.com/image.png")).toBe(false);
+      expect(shouldFetchWebTitle("https://example.com/archive.zip")).toBe(false);
+    });
+
+    test("将抓取标题应用到候选项，并保留未抓取项的默认文案", () => {
+      const candidates = findCandidatesInMarkdown(
+        "查看 www.example.com 和 https://fallback.test/page",
+        "b_apply"
+      );
+      const updated = applyFetchedTitlesToCandidates(candidates, {
+        "https://www.example.com": "示例官网标题"
+      });
+
+      expect(updated[0].linkText).toBe("示例官网标题");
+      expect(updated[0].linkMarkdown).toBe("[示例官网标题](https://www.example.com)");
+      expect(updated[0].hasFetchedTitle).toBe(true);
+
+      expect(updated[1].linkText).toBe("fallback.test");
+      expect(updated[1].linkMarkdown).toBe("[fallback.test](https://fallback.test/page)");
+      expect(updated[1].hasFetchedTitle).toBe(false);
     });
   });
 });

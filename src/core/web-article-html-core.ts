@@ -43,6 +43,68 @@ function getDocument(html: string): Document {
   return new JSDOM(html).window.document;
 }
 
+const INVALID_PAGE_TITLE_PATTERNS = [
+  /^just a moment\.{0,3}$/i,
+  /^attention required!?\s*\|\s*cloudflare$/i,
+  /^access denied$/i,
+  /^403 forbidden$/i,
+  /^404 not found$/i,
+  /^502 bad gateway$/i,
+  /^503 service unavailable$/i
+];
+
+function normalizeExtractedWebTitle(raw: string): string {
+  const collapsed = (raw || "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!collapsed) {
+    return "";
+  }
+  if (INVALID_PAGE_TITLE_PATTERNS.some((pattern) => pattern.test(collapsed))) {
+    return "";
+  }
+  return collapsed;
+}
+
+/**
+ * 从 HTML 中提取网页标题（保留原始标点，未找到有效标题时返回空字符串）
+ * 优先级：微信 #activity-name -> og:title -> twitter:title -> <title> -> <h1>
+ */
+export function extractWebPageTitleFromHtml(html: string, pageUrl = ""): string {
+  if (!html || !html.trim()) {
+    return "";
+  }
+
+  const doc = getDocument(html);
+
+  if (pageUrl && isXPostUrl(pageUrl)) {
+    const tweetText =
+      doc.querySelector('meta[property="og:description"]')?.getAttribute("content") ||
+      doc.querySelector('meta[name="twitter:description"]')?.getAttribute("content") ||
+      doc.querySelector('[data-testid="tweetText"]')?.textContent ||
+      "";
+    const cleaned = normalizeExtractedWebTitle(tweetText);
+    if (cleaned) {
+      return cleaned;
+    }
+  }
+
+  const candidates = [
+    doc.querySelector("#activity-name")?.textContent,
+    doc.querySelector('meta[property="og:title"]')?.getAttribute("content"),
+    doc.querySelector('meta[name="twitter:title"]')?.getAttribute("content"),
+    doc.querySelector("title")?.textContent,
+    doc.querySelector("h1")?.textContent
+  ];
+
+  for (const raw of candidates) {
+    const normalized = normalizeExtractedWebTitle(raw || "");
+    if (normalized) {
+      return normalized;
+    }
+  }
+
+  return "";
+}
+
 /**
  * 从 HTML 中提取网页的元数据（标题、描述、作者、发布时间）
  */

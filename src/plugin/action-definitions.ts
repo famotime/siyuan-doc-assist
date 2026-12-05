@@ -428,7 +428,7 @@ export const ACTION_DEFINITIONS_BY_GROUP: ActionDefinitionGroup[] = [
         menuText: "文本转链接",
         tooltip: createActionTooltip(
           "文本转链接",
-          "查找并将正文或选中区域中的纯文本 URL 转换为域名超链接 [domain](URL)。"
+          "查找并将正文或选中区域中的纯文本 URL 自动抓取网页标题并转换为 [Title](URL) 超链接（抓取失败时自动回退为仓库名或域名）。"
         ),
         group: "insert",
         requiresWritableDoc: true,

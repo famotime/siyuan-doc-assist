@@ -104,7 +104,8 @@ export class ActionRunner {
       }),
       ...createInsertActionHandlers({
         shouldAutoConfirm: () => this.shouldAutoConfirm(invokeContext),
-        isFullDocScope: () => invokeContext?.scope === "full-doc"
+        isFullDocScope: () => invokeContext?.scope === "full-doc",
+        setBusy
       }),
       ...createOrganizeActionHandlers({
         askConfirmWithVisibleDialog: (title, text) =>

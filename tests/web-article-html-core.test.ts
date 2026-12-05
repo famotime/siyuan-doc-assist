@@ -4,7 +4,8 @@ import {
   cleanAndConvertHtmlToMarkdown,
   domNodeToMarkdown,
   extractWechatOriginalLink,
-  extractWebMetadataFromHtml
+  extractWebMetadataFromHtml,
+  extractWebPageTitleFromHtml
 } from "@/core/web-article-html-core";
 
 describe("web-article-html-core", () => {
@@ -83,6 +84,57 @@ describe("web-article-html-core", () => {
       `;
       const meta = extractWebMetadataFromHtml(html, "https://x.com/user/status/99");
       expect(meta.title).toBe("X帖子首段标题");
+    });
+  });
+
+  describe("extractWebPageTitleFromHtml", () => {
+    test("preserves colons/slashes and prefers title over site logo h1", () => {
+      const html = `
+        <html>
+          <head>
+            <title>HTTP/2 Guide: Overview &amp; Best Practices</title>
+          </head>
+          <body>
+            <h1>MySite Logo</h1>
+          </body>
+        </html>
+      `;
+      expect(extractWebPageTitleFromHtml(html, "https://example.com/http2")).toBe(
+        "HTTP/2 Guide: Overview & Best Practices"
+      );
+    });
+
+    test("prefers og:title and wechat #activity-name when present", () => {
+      const wechatHtml = `
+        <html>
+          <head>
+            <title>网页标题</title>
+            <meta property="og:title" content="OG标题" />
+          </head>
+          <body><h1 id="activity-name">公众号真实标题</h1></body>
+        </html>
+      `;
+      expect(extractWebPageTitleFromHtml(wechatHtml, "https://mp.weixin.qq.com/s/abc")).toBe(
+        "公众号真实标题"
+      );
+
+      const ogHtml = `
+        <html>
+          <head>
+            <title>文章标题 - 某某站点</title>
+            <meta property="og:title" content="文章标题" />
+          </head>
+          <body><h1>站点导航</h1></body>
+        </html>
+      `;
+      expect(extractWebPageTitleFromHtml(ogHtml, "https://example.com/post")).toBe("文章标题");
+    });
+
+    test("returns empty string for cloudflare challenge or missing title", () => {
+      expect(
+        extractWebPageTitleFromHtml("<html><head><title>Just a moment...</title></head></html>")
+      ).toBe("");
+      expect(extractWebPageTitleFromHtml("<html><body><p>no title</p></body></html>")).toBe("");
     });
   });
 

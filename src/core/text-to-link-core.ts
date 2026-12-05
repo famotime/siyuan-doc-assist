@@ -7,7 +7,15 @@ export type TextToLinkCandidate = {
   linkText: string;
   linkMarkdown: string;
   contextSnippet: string;
+  hasFetchedTitle?: boolean;
 };
+
+export type TextToLinkTitleMap = ReadonlyMap<string, string> | Record<string, string>;
+
+const MAX_LINK_TITLE_LENGTH = 120;
+const LOCAL_SKIP_FETCH_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "0.0.0.0"]);
+const NON_HTML_ASSET_EXT_REGEX =
+  /\.(?:png|jpe?g|gif|webp|svg|ico|bmp|avif|mp3|mp4|wav|ogg|flac|avi|mov|mkv|webm|pdf|zip|tar|gz|tgz|bz2|7z|rar|exe|dmg|pkg|deb|rpm|apk|ipa|woff2?|ttf|eot|otf|css|js|mjs|cjs|map|json|xml|rss|atom|yaml|yml|csv)$/i;
 
 const TRAILING_PUNCTUATION_REGEX = /[.,!?;:。，！？；："'）\]]+$/;
 
@@ -361,11 +369,99 @@ export function findCandidatesInMarkdown(
 }
 
 /**
- * 在 Markdown 中替换指定的纯文本 URL 为 [linkText](targetUrl)
+ * 清洗网页标题，生成合法安全的 Markdown 行内链接文本
+ * 折叠空白换行并转义方括号，避免破坏 [Title](url) 语法
+ */
+export function sanitizeMarkdownLinkText(rawTitle: string, fallbackText = ""): string {
+  let clean = (rawTitle || "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean) {
+    return fallbackText;
+  }
+  if (clean.length > MAX_LINK_TITLE_LENGTH) {
+    clean = `${clean.slice(0, MAX_LINK_TITLE_LENGTH).trim()}...`;
+  }
+  clean = clean.replace(/\[/g, "\\[").replace(/\]/g, "\\]");
+  return clean;
+}
+
+/**
+ * 判断 URL 是否适合发起网页标题抓取
+ */
+export function shouldFetchWebTitle(rawUrl: string): boolean {
+  if (!rawUrl) {
+    return false;
+  }
+  const normalized = normalizeTargetUrl(rawUrl.trim());
+  try {
+    const parsed = new URL(normalized);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (!host || LOCAL_SKIP_FETCH_HOSTS.has(host)) {
+      return false;
+    }
+    if (NON_HTML_ASSET_EXT_REGEX.test(parsed.pathname || "")) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function lookupMappedTitle(
+  titleByUrl: TextToLinkTitleMap | undefined,
+  originalUrl: string,
+  targetUrl: string
+): string {
+  if (!titleByUrl) {
+    return "";
+  }
+  const getValue = (key: string): string => {
+    if (titleByUrl instanceof Map || typeof (titleByUrl as ReadonlyMap<string, string>).get === "function") {
+      return (titleByUrl as ReadonlyMap<string, string>).get(key) || "";
+    }
+    const record = titleByUrl as Record<string, string>;
+    return Object.prototype.hasOwnProperty.call(record, key) ? record[key] || "" : "";
+  };
+
+  return getValue(originalUrl) || getValue(targetUrl);
+}
+
+/**
+ * 将抓取到的网页标题映射应用到候选项列表，未命中时保留原有默认文案
+ */
+export function applyFetchedTitlesToCandidates(
+  candidates: TextToLinkCandidate[],
+  titleByUrl: TextToLinkTitleMap
+): TextToLinkCandidate[] {
+  return candidates.map((cand) => {
+    const rawTitle = lookupMappedTitle(titleByUrl, cand.originalUrl, cand.targetUrl);
+    const sanitized = sanitizeMarkdownLinkText(rawTitle, "");
+    if (!sanitized) {
+      return {
+        ...cand,
+        hasFetchedTitle: false
+      };
+    }
+    return {
+      ...cand,
+      linkText: sanitized,
+      linkMarkdown: `[${sanitized}](${cand.targetUrl})`,
+      hasFetchedTitle: true
+    };
+  });
+}
+
+/**
+ * 在 Markdown 中替换指定的纯文本 URL 为 [Title](targetUrl)
+ * 当提供 titleByUrl 且命中有效标题时使用网页标题，否则回退为 extractLinkTextFromUrl
  */
 export function convertTextToLinkInMarkdown(
   markdown: string,
-  targetOriginalUrls: Set<string> | Iterable<string>
+  targetOriginalUrls: Set<string> | Iterable<string>,
+  titleByUrl?: TextToLinkTitleMap
 ): { markdown: string; replacedCount: number } {
   const targetSet = targetOriginalUrls instanceof Set ? targetOriginalUrls : new Set(targetOriginalUrls);
   if (!markdown || targetSet.size === 0) {
@@ -385,7 +481,9 @@ export function convertTextToLinkInMarkdown(
     if (targetSet.has(originalUrl)) {
       replacedCount++;
       const targetUrl = normalizeTargetUrl(originalUrl);
-      const linkText = extractLinkTextFromUrl(originalUrl);
+      const fallbackText = extractLinkTextFromUrl(originalUrl);
+      const mappedTitle = lookupMappedTitle(titleByUrl, originalUrl, targetUrl);
+      const linkText = sanitizeMarkdownLinkText(mappedTitle, fallbackText);
       const replacement = `[${linkText}](${targetUrl})${trimmedSuffix}`;
       resultMasked =
         resultMasked.slice(0, index) + replacement + resultMasked.slice(index + rawMatch.length);
