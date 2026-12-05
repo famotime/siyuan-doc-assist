@@ -422,6 +422,20 @@
     }
   }
 
+  &__float-btn {
+    color: var(--b3-theme-primary);
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--b3-theme-primary) 14%, transparent);
+      color: var(--b3-theme-primary);
+    }
+
+    &:focus-visible {
+      outline: 1.5px solid var(--b3-theme-primary);
+      outline-offset: 1px;
+    }
+  }
+
   &__pin-btn.is-pinned {
     background-color: var(--b3-theme-primary-lightest);
     color: var(--b3-theme-primary);
