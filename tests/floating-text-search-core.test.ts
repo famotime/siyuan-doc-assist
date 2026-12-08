@@ -190,6 +190,32 @@ describe("floating-text-search-core", () => {
       // 搜索已被剥离的序号前缀 "1." 不会命中
       expect(filterFloatingSearchCandidates(numberedCandidates, "1.")).toHaveLength(0);
     });
+
+    test("matches Chinese candidates by full pinyin and initials case-insensitively", () => {
+      expect(filterFloatingSearchCandidates(candidates, "pingguo").map((c) => c.id)).toEqual([1, 4]);
+      expect(filterFloatingSearchCandidates(candidates, "PG").map((c) => c.id)).toEqual([1, 4]);
+      expect(filterFloatingSearchCandidates(candidates, "hw").map((c) => c.id)).toEqual([2]);
+      expect(filterFloatingSearchCandidates(candidates, "xiaomi").map((c) => c.id)).toEqual([3]);
+    });
+
+    test("supports multi-word AND matching across pinyin, initials, and literal tokens", () => {
+      expect(filterFloatingSearchCandidates(candidates, "pg 15").map((c) => c.id)).toEqual([1]);
+      expect(filterFloatingSearchCandidates(candidates, "pingguo sj").map((c) => c.id)).toEqual([1]);
+      expect(filterFloatingSearchCandidates(candidates, "苹果 ipad").map((c) => c.id)).toEqual([4]);
+      expect(filterFloatingSearchCandidates(candidates, "pg hw")).toEqual([]);
+    });
+
+    test("supports polyphonic characters and preserves original line order", () => {
+      const polyText = "- 重要事项记录\n- 重庆火锅攻略\n- 重点关注";
+      const polyCandidates = splitFloatingTextCandidates(polyText);
+
+      expect(filterFloatingSearchCandidates(polyCandidates, "zhongyao").map((c) => c.line)).toEqual([1]);
+      expect(filterFloatingSearchCandidates(polyCandidates, "chongqing").map((c) => c.line)).toEqual([2]);
+      expect(filterFloatingSearchCandidates(polyCandidates, "zd").map((c) => c.line)).toEqual([3]);
+
+      const mixedOrder = splitFloatingTextCandidates("- pg 英文缩写\n- 苹果手机");
+      expect(filterFloatingSearchCandidates(mixedOrder, "pg").map((c) => c.line)).toEqual([1, 2]);
+    });
   });
 
   describe("highlightKeywordsInHtml", () => {
@@ -208,6 +234,30 @@ describe("floating-text-search-core", () => {
       const result = highlightKeywordsInHtml("Apple Banana Orange", "apple orange");
       expect(result).toBe(
         '<mark class="ft-search-highlight">Apple</mark> Banana <mark class="ft-search-highlight">Orange</mark>'
+      );
+    });
+
+    test("highlights matched Chinese characters for full pinyin and initials", () => {
+      expect(highlightKeywordsInHtml("苹果手机 iPhone 15", "pg")).toBe(
+        '<mark class="ft-search-highlight">苹果</mark>手机 iPhone 15'
+      );
+      expect(highlightKeywordsInHtml("苹果手机 iPhone 15", "pingguo 15")).toBe(
+        '<mark class="ft-search-highlight">苹果</mark>手机 iPhone <mark class="ft-search-highlight">15</mark>'
+      );
+    });
+
+    test("highlights multiple pinyin hits in one line and merges overlapping or adjacent ranges", () => {
+      expect(highlightKeywordsInHtml("苹果派和苹果汁", "pg")).toBe(
+        '<mark class="ft-search-highlight">苹果</mark>派和<mark class="ft-search-highlight">苹果</mark>汁'
+      );
+      expect(highlightKeywordsInHtml("苹果手机", "pg sj")).toBe(
+        '<mark class="ft-search-highlight">苹果手机</mark>'
+      );
+      expect(highlightKeywordsInHtml("苹果手机", "苹果 guoshou")).toBe(
+        '<mark class="ft-search-highlight">苹果手</mark>机'
+      );
+      expect(highlightKeywordsInHtml("<苹果> & 手机", "pg")).toBe(
+        '&lt;<mark class="ft-search-highlight">苹果</mark>&gt; &amp; 手机'
       );
     });
   });

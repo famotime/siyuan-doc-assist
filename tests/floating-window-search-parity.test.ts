@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from "vitest";
+import PinyinMatch from "pinyin-match";
 import {
   filterFloatingSearchCandidates,
   highlightKeywordsInHtml,
@@ -27,6 +28,7 @@ type ClientSearchFns = {
   strip: (raw: string) => string;
   parseCandidates: (str: string) => Array<Record<string, unknown>>;
   escapeHtml: (s: string) => string;
+  filter: (candidates: Array<Record<string, unknown>>, keywords: string[]) => Array<Record<string, unknown>>;
   highlight: (text: string, keywords: string[]) => string;
 };
 
@@ -46,7 +48,7 @@ beforeAll(() => {
   client = loadClientSearchFns();
 });
 
-function loadClientSearchFns(): ClientSearchFns {
+function loadClientSearchFns(pinyinMatcher: typeof PinyinMatch | null = PinyinMatch): ClientSearchFns {
   const script = buildFloatingWindowClientScript(CLIENT_PARAMS);
   const start = script.indexOf("function stripLeadingPrefixes(");
   const end = script.indexOf("function openSearchBar(");
@@ -55,9 +57,10 @@ function loadClientSearchFns(): ClientSearchFns {
 
   const snippet = script.slice(start, end);
   const factory = new Function(
-    `${snippet}\nreturn { strip: stripLeadingPrefixes, parseCandidates: parseCandidates, escapeHtml: escapeHtmlText, highlight: highlightKeywords };`
+    "PinyinMatch",
+    `${snippet}\nreturn { strip: stripLeadingPrefixes, parseCandidates: parseCandidates, escapeHtml: escapeHtmlText, filter: filterSearchCandidates, highlight: highlightKeywords };`
   );
-  return factory() as ClientSearchFns;
+  return factory(pinyinMatcher) as ClientSearchFns;
 }
 
 describe("floating window search parity (core ↔ client script)", () => {
@@ -146,7 +149,13 @@ describe("floating window search parity (core ↔ client script)", () => {
     { text: "引号 \"双\" 与 '单'", query: "双" },
     { text: "没有命中的文本", query: "不存在" },
     { text: "<script>alert(1)</script>", query: "" },
-    { text: "🇨🇳 国旗与 👍🏽 表情", query: "国旗" }
+    { text: "🇨🇳 国旗与 👍🏽 表情", query: "国旗" },
+    { text: "苹果手机 iPhone 15", query: "pg" },
+    { text: "苹果手机 iPhone 15", query: "pingguo 15" },
+    { text: "苹果派和苹果汁", query: "pg" },
+    { text: "苹果手机", query: "pg sj" },
+    { text: "苹果手机", query: "苹果 guoshou" },
+    { text: "<重要> & 重庆火锅", query: "zy cq" }
   ];
 
   test("highlightKeywordsInHtml ↔ highlightKeywords 逐例一致", () => {
@@ -163,15 +172,42 @@ describe("floating window search parity (core ↔ client script)", () => {
     expect(client.highlight(text, [])).toBe("&lt;b&gt;加粗&lt;/b&gt; &amp; &quot;引号&quot;");
   });
 
-  test("核心过滤逻辑 filterFloatingSearchCandidates 与现有测试语义保持（多关键词 AND、大小写不敏感）", () => {
-    const candidates = splitFloatingTextCandidates("Apple Pie\nbanana SPLIT\napple banana smoothie");
-    expect(filterFloatingSearchCandidates(candidates, "apple banana").map((c) => c.id)).toEqual([3]);
-    expect(filterFloatingSearchCandidates(candidates, "APPLE").map((c) => c.id)).toEqual([1, 3]);
-    expect(filterFloatingSearchCandidates(candidates, "  ")).toEqual([]);
+  test("核心过滤逻辑 filterFloatingSearchCandidates ↔ filterSearchCandidates 逐例一致（含拼音与多关键词）", () => {
+    const candidates = splitFloatingTextCandidates(
+      "Apple Pie\nbanana SPLIT\napple banana smoothie\n- 苹果手机 iPhone 15\n- 重庆火锅攻略\n- 重要事项"
+    );
+    const queries = [
+      "apple banana",
+      "APPLE",
+      "  ",
+      "pg",
+      "pingguo 15",
+      "pg sj",
+      "chongqing",
+      "zysx",
+      "苹果 15",
+      "不存在"
+    ];
+
+    for (const query of queries) {
+      const fromCore = filterFloatingSearchCandidates(candidates, query);
+      const fromClient = client.filter(candidates, parseSearchKeywords(query));
+      expect(fromClient, `查询: ${JSON.stringify(query)}`).toEqual(fromCore);
+    }
   });
 
-  test("executeSearch 内联的关键词切分与匹配逻辑未被单独改动（源码锚点）", () => {
-    // client 端的关键词解析与过滤内联在 executeSearch 中（DOM 绑定无法单独提取），
+  test("client 端在缺少 PinyinMatch 时优雅降级为纯原文匹配与高亮", () => {
+    const fallbackClient = loadClientSearchFns(null);
+    const candidates = splitFloatingTextCandidates("- 苹果手机 iPhone 15\n- Apple Pie");
+    expect(fallbackClient.filter(candidates, ["iphone"])).toHaveLength(1);
+    expect(fallbackClient.filter(candidates, ["pg"])).toEqual([]);
+    expect(fallbackClient.highlight("苹果手机 iPhone 15", ["iphone", "pg"])).toBe(
+      '苹果手机 <mark class="ft-search-highlight">iPhone</mark> 15'
+    );
+  });
+
+  test("executeSearch 内联的关键词切分与过滤调用未被单独改动（源码锚点）", () => {
+    // client 端的关键词解析与 filterSearchCandidates 调用在 executeSearch 中（DOM 绑定无法单独提取），
     // 用源码片段锚点锁住实现：改动这些表达式时必须与 core 侧 parseSearchKeywords /
     // filterFloatingSearchCandidates 重新核对并更新本测试。
     // 注意：本模块内容位于模板字符串内，正则元字符必须写成 \\ 才能保留到运行时；
@@ -179,9 +215,9 @@ describe("floating window search parity (core ↔ client script)", () => {
     const script = buildFloatingWindowClientScript(CLIENT_PARAMS);
     expect(script).toContain("var keywords = query.toLowerCase().split(/\\s+/).filter(Boolean);");
     expect(script).not.toContain("split(/s+/)");
-    expect(script).toContain("var target = (item.cleanText || item.displayText || item.rawText).toLowerCase();");
-    expect(script).toContain("return keywords.every(function(kw) {");
-    expect(script).toContain("return target.indexOf(kw) !== -1;");
+    expect(script).toContain("var matched = filterSearchCandidates(allCandidates, keywords);");
+    expect(script).toContain("var target = item.cleanText || item.displayText || item.rawText;");
+    expect(script).toContain("return matchesSearchKeyword(target, kw);");
   });
 
   test("parseCandidates 的换行归一化与 core 的 split 规则一致（含孤立 CR）", () => {

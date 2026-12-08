@@ -369,10 +369,62 @@ describe("floating-window-render", () => {
       expect(html).toContain('id="ft-btn-search"');
       expect(html).toContain('id="ft-search-bar"');
       expect(html).toContain('id="ft-search-input"');
+      expect(html).toContain('placeholder="搜索关键词/拼音 (↑↓选择, Enter复制)..."');
       expect(html).toContain('id="ft-search-results"');
       expect(html).toContain('id="ft-search-count"');
       expect(html).toContain("ft-search-item");
       expect(html).toContain("ft-search-highlight");
+    });
+
+    test("supports full pinyin and initials search with highlight in JSDOM", async () => {
+      const { JSDOM, VirtualConsole } = await import("jsdom");
+      const virtualConsole = new VirtualConsole();
+      const errors: any[] = [];
+      virtualConsole.on("error", (err) => errors.push(err));
+      virtualConsole.on("jsdomError", (err) => errors.push(err));
+
+      const text = "- 苹果手机 iPhone 15\n- 华为 Mate 60\n- 系统架构设计文档";
+      const html = buildFloatingWindowHtml({
+        title: "拼音搜索测试",
+        text,
+        config: { ...DEFAULT_FLOATING_TEXT_CONFIG, autoPasteOnSelect: false },
+        isDark: false
+      });
+
+      const dom = new JSDOM(html, {
+        runScripts: "dangerously",
+        virtualConsole
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(errors).toHaveLength(0);
+
+      const doc = dom.window.document;
+      const searchBtn = doc.getElementById("ft-btn-search");
+      const searchInput = doc.getElementById("ft-search-input") as HTMLInputElement;
+      const searchResults = doc.getElementById("ft-search-results") as HTMLElement;
+      const searchCount = doc.getElementById("ft-search-count") as HTMLElement;
+
+      searchBtn?.click();
+
+      // 拼音首字母 + 原文数字多关键词组合
+      searchInput.value = "pg 15";
+      searchInput.dispatchEvent(new dom.window.Event("input"));
+
+      expect(searchCount.textContent).toBe("1 项");
+      let items = searchResults.querySelectorAll(".ft-search-item");
+      expect(items).toHaveLength(1);
+      expect(items[0]?.innerHTML).toContain('<mark class="ft-search-highlight">苹果</mark>');
+      expect(items[0]?.innerHTML).toContain('<mark class="ft-search-highlight">15</mark>');
+
+      // 拼音全拼检索
+      searchInput.value = "jiagou";
+      searchInput.dispatchEvent(new dom.window.Event("input"));
+
+      expect(searchCount.textContent).toBe("1 项");
+      items = searchResults.querySelectorAll(".ft-search-item");
+      expect(items).toHaveLength(1);
+      expect(items[0]?.innerHTML).toContain('<mark class="ft-search-highlight">架构</mark>');
     });
 
     test("opens search bar, filters candidates, and navigates with keyboard in JSDOM", async () => {
@@ -523,6 +575,54 @@ describe("floating-window-render", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(minimizeAndPasteMock).toHaveBeenCalledTimes(2);
       expect(minimizeAndPasteMock).toHaveBeenLastCalledWith({ isPinned: false, delayMs: 180 });
+    });
+
+    test("closes via IPC without synchronous window.close race and ignores duplicate clicks", async () => {
+      const { JSDOM, VirtualConsole } = await import("jsdom");
+      const virtualConsole = new VirtualConsole();
+      const errors: any[] = [];
+      virtualConsole.on("error", (err) => errors.push(err));
+      virtualConsole.on("jsdomError", (err) => errors.push(err));
+
+      const html = buildFloatingWindowHtml({
+        title: "关闭竞态测试",
+        text: "测试内容",
+        config: { ...DEFAULT_FLOATING_TEXT_CONFIG },
+        isDark: false
+      });
+
+      const ipcSendMock = vi.fn();
+      const windowCloseMock = vi.fn();
+
+      const dom = new JSDOM(html, {
+        runScripts: "dangerously",
+        virtualConsole,
+        beforeParse(window) {
+          (window as any).close = windowCloseMock;
+          (window as any).require = (mod: string) => {
+            if (mod === "electron") {
+              return { ipcRenderer: { send: ipcSendMock } };
+            }
+            return null;
+          };
+        }
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(errors).toHaveLength(0);
+
+      const closeBtn = dom.window.document.getElementById("ft-btn-close");
+      closeBtn?.click();
+      closeBtn?.click();
+
+      // 只发送一次关闭 IPC，且不立刻同步调用 window.close() 与宿主竞态销毁窗口
+      expect(ipcSendMock).toHaveBeenCalledTimes(1);
+      expect(ipcSendMock).toHaveBeenCalledWith("siyuan-doc-assist-close-window");
+      expect(windowCloseMock).not.toHaveBeenCalled();
+
+      // 若宿主未响应，120ms 兜底会触发 window.close()
+      await new Promise((resolve) => setTimeout(resolve, 160));
+      expect(windowCloseMock).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -1,3 +1,4 @@
+import PinyinMatch from "pinyin-match";
 import { escapeHtml } from "./floating-text-core";
 
 export interface FloatingSearchCandidate {
@@ -125,7 +126,22 @@ export function parseSearchKeywords(query: string): string[] {
 }
 
 /**
- * 过滤匹配候选条目（大小写不敏感，基于剥离前缀后的正文匹配，所有关键词均须命中）
+ * 判断单条候选文本是否命中单个已归一化关键词（支持大小写不敏感原文子串与拼音全拼/首字母）
+ */
+export function matchesFloatingSearchKeyword(target: string, keyword: string): boolean {
+  if (!target || !keyword) {
+    return false;
+  }
+  const normalizedKeyword = keyword.toLowerCase();
+  if (target.toLowerCase().includes(normalizedKeyword)) {
+    return true;
+  }
+  const match = PinyinMatch.match(target, normalizedKeyword);
+  return Array.isArray(match) && match.length >= 2;
+}
+
+/**
+ * 过滤匹配候选条目（大小写不敏感，基于剥离前缀后的正文匹配，支持原文与拼音，所有关键词均须命中）
  */
 export function filterFloatingSearchCandidates(
   candidates: FloatingSearchCandidate[],
@@ -137,13 +153,84 @@ export function filterFloatingSearchCandidates(
   }
 
   return candidates.filter((item) => {
-    const target = (item.cleanText || item.displayText || item.rawText).toLowerCase();
-    return keywords.every((kw) => target.includes(kw));
+    const target = item.cleanText || item.displayText || item.rawText;
+    return keywords.every((kw) => matchesFloatingSearchKeyword(target, kw));
   });
 }
 
+function collectKeywordMatchRanges(text: string, keywords: string[]): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  const lowerText = text.toLowerCase();
+  const sameCaseLength = lowerText.length === text.length;
+
+  for (const rawKw of keywords) {
+    const kw = rawKw ? rawKw.toLowerCase() : "";
+    if (!kw) {
+      continue;
+    }
+
+    // 1. 收集所有原文子串命中区间
+    if (sameCaseLength) {
+      let pos = 0;
+      while (pos <= text.length - kw.length) {
+        const idx = lowerText.indexOf(kw, pos);
+        if (idx === -1) {
+          break;
+        }
+        ranges.push([idx, idx + kw.length]);
+        pos = idx + kw.length;
+      }
+    } else {
+      const escapedKw = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escapedKw, "gi");
+      let m: RegExpExecArray | null = regex.exec(text);
+      while (m !== null) {
+        if (m[0].length === 0) {
+          break;
+        }
+        ranges.push([m.index, m.index + m[0].length]);
+        m = regex.exec(text);
+      }
+    }
+
+    // 2. 收集所有拼音全拼/首字母命中区间
+    let offset = 0;
+    while (offset < text.length) {
+      const sub = offset === 0 ? text : text.slice(offset);
+      const matched = PinyinMatch.match(sub, kw);
+      if (!Array.isArray(matched) || matched.length < 2) {
+        break;
+      }
+      const start = offset + matched[0];
+      const end = offset + matched[1] + 1;
+      if (start < 0 || end <= start || end > text.length) {
+        break;
+      }
+      ranges.push([start, end]);
+      offset = end;
+    }
+  }
+
+  if (ranges.length === 0) {
+    return [];
+  }
+
+  ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const merged: Array<[number, number]> = [ranges[0]];
+  for (let i = 1; i < ranges.length; i++) {
+    const next = ranges[i];
+    const last = merged[merged.length - 1];
+    if (next[0] <= last[1]) {
+      last[1] = Math.max(last[1], next[1]);
+    } else {
+      merged.push([next[0], next[1]]);
+    }
+  }
+  return merged;
+}
+
 /**
- * 为文本中的关键词添加高亮 <mark> 标签，并自动进行 HTML 实体转义
+ * 为文本中的关键词（含拼音命中汉字）添加高亮 <mark> 标签，并自动进行 HTML 实体转义
  */
 export function highlightKeywordsInHtml(text: string, query: string): string {
   if (!text) {
@@ -154,24 +241,22 @@ export function highlightKeywordsInHtml(text: string, query: string): string {
     return escapeHtml(text);
   }
 
-  // 避免正则特殊字符
-  const escapedKeywords = keywords
-    .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|");
-
-  if (!escapedKeywords) {
+  const mergedRanges = collectKeywordMatchRanges(text, keywords);
+  if (mergedRanges.length === 0) {
     return escapeHtml(text);
   }
 
-  const regex = new RegExp(`(${escapedKeywords})`, "gi");
-  const parts = text.split(regex);
-
-  return parts
-    .map((part) => {
-      if (keywords.includes(part.toLowerCase())) {
-        return `<mark class="ft-search-highlight">${escapeHtml(part)}</mark>`;
-      }
-      return escapeHtml(part);
-    })
-    .join("");
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const [start, end] of mergedRanges) {
+    if (start > cursor) {
+      parts.push(escapeHtml(text.slice(cursor, start)));
+    }
+    parts.push(`<mark class="ft-search-highlight">${escapeHtml(text.slice(start, end))}</mark>`);
+    cursor = end;
+  }
+  if (cursor < text.length) {
+    parts.push(escapeHtml(text.slice(cursor)));
+  }
+  return parts.join("");
 }

@@ -52,6 +52,22 @@ function getElectronRemote(): any {
 
 let currentElectronWindow: any = null;
 
+function safeCloseElectronWindow(targetWin: any): void {
+  if (!targetWin) {
+    return;
+  }
+  try {
+    if (typeof targetWin.isDestroyed === "function" && targetWin.isDestroyed()) {
+      return;
+    }
+    if (typeof targetWin.close === "function") {
+      targetWin.close();
+    }
+  } catch {
+    // 忽略关闭/销毁竞态下 @electron/remote 抛出的 Object has been destroyed
+  }
+}
+
 function isSiYuanDarkTheme(): boolean {
   if (typeof document === "undefined") {
     return false;
@@ -119,11 +135,7 @@ export function disposeFloatingWindowHostGlobals(): void {
   activeElectronTempHtmlPath = null;
 
   if (currentElectronWindow) {
-    try {
-      if (!currentElectronWindow.isDestroyed?.()) {
-        currentElectronWindow.close();
-      }
-    } catch {}
+    safeCloseElectronWindow(currentElectronWindow);
     currentElectronWindow = null;
   }
   closeActiveFallbackFloatingDialogs();
@@ -302,9 +314,7 @@ export async function openFloatingTextWindow(options: {
       // 挂载宿主代理对象供子窗口直接同步调用
       (win as any).__docAssistantHost = {
         close: () => {
-          if (!win.isDestroyed()) {
-            win.close();
-          }
+          safeCloseElectronWindow(win);
         },
         saveConfig: (patch: Partial<FloatingTextConfig>) => {
           return saveFloatingTextConfig(patch);
@@ -316,58 +326,72 @@ export async function openFloatingTextWindow(options: {
           return renderMarkdownToHtml(md);
         },
         setAlwaysOnTop: (pinned: boolean) => {
-          if (!win.isDestroyed()) {
-            win.setAlwaysOnTop(pinned);
-            if (pinned) {
-              win.moveTop?.();
-              win.focus?.();
+          try {
+            if (!win.isDestroyed()) {
+              win.setAlwaysOnTop(pinned);
+              if (pinned) {
+                win.moveTop?.();
+                win.focus?.();
+              }
             }
-          }
+          } catch {}
         },
         isAlwaysOnTop: () => {
-          return !win.isDestroyed() && win.isAlwaysOnTop();
+          try {
+            return !win.isDestroyed() && win.isAlwaysOnTop();
+          } catch {
+            return false;
+          }
         },
         getPosition: (): [number, number] => {
-          if (!win.isDestroyed()) {
-            return win.getPosition();
-          }
+          try {
+            if (!win.isDestroyed()) {
+              return win.getPosition();
+            }
+          } catch {}
           return [0, 0];
         },
         setPosition: (x: number, y: number) => {
-          if (!win.isDestroyed()) {
-            const [w, h] = win.getSize();
-            if (typeof win.setBounds === "function") {
-              win.setBounds({ x: Math.round(x), y: Math.round(y), width: w, height: h });
-            } else {
-              win.setPosition(Math.round(x), Math.round(y));
-              win.setSize(w, h);
+          try {
+            if (!win.isDestroyed()) {
+              const [w, h] = win.getSize();
+              if (typeof win.setBounds === "function") {
+                win.setBounds({ x: Math.round(x), y: Math.round(y), width: w, height: h });
+              } else {
+                win.setPosition(Math.round(x), Math.round(y));
+                win.setSize(w, h);
+              }
             }
-          }
+          } catch {}
         },
         focus: () => {
-          if (!win.isDestroyed()) {
-            win.focus?.();
-          }
+          try {
+            if (!win.isDestroyed()) {
+              win.focus?.();
+            }
+          } catch {}
         },
         minimizeAndPaste: (payload?: { isPinned?: boolean; delayMs?: number }) => {
-          if (!win.isDestroyed()) {
-            if (payload?.isPinned) {
-              try {
-                win.setAlwaysOnTop(true);
-                win.blur?.();
-              } catch (blurErr) {
-                console.warn("[DocAssistant][FloatingText] win.blur error:", blurErr);
+          try {
+            if (!win.isDestroyed()) {
+              if (payload?.isPinned) {
+                try {
+                  win.setAlwaysOnTop(true);
+                  win.blur?.();
+                } catch (blurErr) {
+                  console.warn("[DocAssistant][FloatingText] win.blur error:", blurErr);
+                }
+                triggerSystemPaste(payload.delayMs ?? 260);
+              } else {
+                try {
+                  win.minimize?.();
+                } catch (minErr) {
+                  console.warn("[DocAssistant][FloatingText] win.minimize error:", minErr);
+                }
+                triggerSystemPaste(payload?.delayMs ?? 180);
               }
-              triggerSystemPaste(payload.delayMs ?? 260);
-            } else {
-              try {
-                win.minimize?.();
-              } catch (minErr) {
-                console.warn("[DocAssistant][FloatingText] win.minimize error:", minErr);
-              }
-              triggerSystemPaste(payload?.delayMs ?? 180);
             }
-          }
+          } catch {}
         }
       };
 
@@ -388,48 +412,52 @@ export async function openFloatingTextWindow(options: {
           });
           electron.ipcRenderer.removeAllListeners(IPC_PIN_CHANNEL);
           electron.ipcRenderer.on(IPC_PIN_CHANNEL, (_event: any, pinned: any) => {
-            if (currentElectronWindow && !currentElectronWindow.isDestroyed()) {
-              currentElectronWindow.setAlwaysOnTop(Boolean(pinned));
-              if (pinned) {
-                currentElectronWindow.moveTop?.();
-                currentElectronWindow.focus?.();
+            try {
+              if (currentElectronWindow && !currentElectronWindow.isDestroyed()) {
+                currentElectronWindow.setAlwaysOnTop(Boolean(pinned));
+                if (pinned) {
+                  currentElectronWindow.moveTop?.();
+                  currentElectronWindow.focus?.();
+                }
               }
-            }
+            } catch {}
           });
           electron.ipcRenderer.removeAllListeners(IPC_MOVE_CHANNEL);
           electron.ipcRenderer.on(IPC_MOVE_CHANNEL, (_event: any, pos: { x: number; y: number }) => {
-            if (currentElectronWindow && !currentElectronWindow.isDestroyed() && pos && typeof pos.x === "number") {
-              const [w, h] = currentElectronWindow.getSize();
-              if (typeof currentElectronWindow.setBounds === "function") {
-                currentElectronWindow.setBounds({ x: Math.round(pos.x), y: Math.round(pos.y), width: w, height: h });
-              } else {
-                currentElectronWindow.setPosition(Math.round(pos.x), Math.round(pos.y));
-                currentElectronWindow.setSize(w, h);
+            try {
+              if (currentElectronWindow && !currentElectronWindow.isDestroyed() && pos && typeof pos.x === "number") {
+                const [w, h] = currentElectronWindow.getSize();
+                if (typeof currentElectronWindow.setBounds === "function") {
+                  currentElectronWindow.setBounds({ x: Math.round(pos.x), y: Math.round(pos.y), width: w, height: h });
+                } else {
+                  currentElectronWindow.setPosition(Math.round(pos.x), Math.round(pos.y));
+                  currentElectronWindow.setSize(w, h);
+                }
               }
-            }
+            } catch {}
           });
           electron.ipcRenderer.removeAllListeners(IPC_PASTE_CHANNEL);
           electron.ipcRenderer.on(IPC_PASTE_CHANNEL, (_event: any, payload?: { isPinned?: boolean; delayMs?: number }) => {
-            if (currentElectronWindow && !currentElectronWindow.isDestroyed()) {
-              if (payload?.isPinned) {
-                try {
-                  currentElectronWindow.setAlwaysOnTop(true);
-                  currentElectronWindow.blur?.();
-                } catch {}
-                triggerSystemPaste(payload.delayMs ?? 260);
-              } else {
-                try {
-                  currentElectronWindow.minimize?.();
-                } catch {}
-                triggerSystemPaste(payload?.delayMs ?? 180);
+            try {
+              if (currentElectronWindow && !currentElectronWindow.isDestroyed()) {
+                if (payload?.isPinned) {
+                  try {
+                    currentElectronWindow.setAlwaysOnTop(true);
+                    currentElectronWindow.blur?.();
+                  } catch {}
+                  triggerSystemPaste(payload.delayMs ?? 260);
+                } else {
+                  try {
+                    currentElectronWindow.minimize?.();
+                  } catch {}
+                  triggerSystemPaste(payload?.delayMs ?? 180);
+                }
               }
-            }
+            } catch {}
           });
           electron.ipcRenderer.removeAllListeners(IPC_CLOSE_CHANNEL);
           electron.ipcRenderer.on(IPC_CLOSE_CHANNEL, () => {
-            if (currentElectronWindow && !currentElectronWindow.isDestroyed()) {
-              currentElectronWindow.close();
-            }
+            safeCloseElectronWindow(currentElectronWindow);
           });
         }
       } catch (ipcBindErr) {
@@ -441,63 +469,53 @@ export async function openFloatingTextWindow(options: {
           if (channel === IPC_CHANNEL && payload && typeof payload === "object") {
             saveFloatingTextConfig(payload);
           } else if (channel === IPC_PIN_CHANNEL) {
-            if (!win.isDestroyed()) {
-              win.setAlwaysOnTop(Boolean(payload));
-              if (payload) {
-                win.moveTop?.();
-                win.focus?.();
+            try {
+              if (!win.isDestroyed()) {
+                win.setAlwaysOnTop(Boolean(payload));
+                if (payload) {
+                  win.moveTop?.();
+                  win.focus?.();
+                }
               }
-            }
+            } catch {}
           } else if (channel === IPC_MOVE_CHANNEL && payload && typeof payload.x === "number") {
-            if (!win.isDestroyed()) {
-              const [w, h] = win.getSize();
-              if (typeof win.setBounds === "function") {
-                win.setBounds({ x: Math.round(payload.x), y: Math.round(payload.y), width: w, height: h });
-              } else {
-                win.setPosition(Math.round(payload.x), Math.round(payload.y));
-                win.setSize(w, h);
+            try {
+              if (!win.isDestroyed()) {
+                const [w, h] = win.getSize();
+                if (typeof win.setBounds === "function") {
+                  win.setBounds({ x: Math.round(payload.x), y: Math.round(payload.y), width: w, height: h });
+                } else {
+                  win.setPosition(Math.round(payload.x), Math.round(payload.y));
+                  win.setSize(w, h);
+                }
               }
-            }
+            } catch {}
           } else if (channel === IPC_PASTE_CHANNEL) {
-            if (!win.isDestroyed()) {
-              if (payload?.isPinned) {
-                try {
-                  win.setAlwaysOnTop(true);
-                  win.blur?.();
-                } catch {}
-                triggerSystemPaste(payload?.delayMs ?? 260);
-              } else {
-                try {
-                  win.minimize?.();
-                } catch {}
-                triggerSystemPaste(payload?.delayMs ?? 180);
+            try {
+              if (!win.isDestroyed()) {
+                if (payload?.isPinned) {
+                  try {
+                    win.setAlwaysOnTop(true);
+                    win.blur?.();
+                  } catch {}
+                  triggerSystemPaste(payload?.delayMs ?? 260);
+                } else {
+                  try {
+                    win.minimize?.();
+                  } catch {}
+                  triggerSystemPaste(payload?.delayMs ?? 180);
+                }
               }
-            }
+            } catch {}
           } else if (channel === IPC_CLOSE_CHANNEL) {
-            if (!win.isDestroyed()) {
-              win.close();
-            }
+            safeCloseElectronWindow(win);
           }
         });
       }
 
       // 监听原生窗口 resize 与 close 事件，自动持久化尺寸（若开启记忆尺寸）
       let resizeTimer: any = null;
-      win.on("resize", () => {
-        if (resizeTimer) clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => {
-          resizeTimer = null;
-          if (!win.isDestroyed()) {
-            const [w, h] = win.getSize();
-            const cur = loadFloatingTextConfig();
-            if (cur.rememberSize) {
-              saveFloatingTextConfig({ width: w, height: h });
-            }
-          }
-        }, 300);
-      });
-
-      win.on("close", () => {
+      const cleanupWindowState = () => {
         if (resizeTimer) {
           clearTimeout(resizeTimer);
           resizeTimer = null;
@@ -511,27 +529,48 @@ export async function openFloatingTextWindow(options: {
           removeTempFloatingHtmlFile(activeElectronTempHtmlPath);
           activeElectronTempHtmlPath = null;
         }
-        if (!win.isDestroyed()) {
-          const [w, h] = win.getSize();
-          const cur = loadFloatingTextConfig();
-          if (cur.rememberSize) {
-            saveFloatingTextConfig({ width: w, height: h });
-          }
-        }
+      };
+
+      win.on("resize", () => {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          resizeTimer = null;
+          try {
+            if (!win.isDestroyed()) {
+              const [w, h] = win.getSize();
+              const cur = loadFloatingTextConfig();
+              if (cur.rememberSize) {
+                saveFloatingTextConfig({ width: w, height: h });
+              }
+            }
+          } catch {}
+        }, 300);
       });
+
+      win.on("close", () => {
+        try {
+          if (!win.isDestroyed()) {
+            const [w, h] = win.getSize();
+            const cur = loadFloatingTextConfig();
+            if (cur.rememberSize) {
+              saveFloatingTextConfig({ width: w, height: h });
+            }
+          }
+        } catch {}
+        cleanupWindowState();
+      });
+
+      if (typeof win.once === "function") {
+        win.once("closed", () => {
+          cleanupWindowState();
+        });
+      }
 
       currentElectronWindow = win;
 
       const closePreviousWindow = () => {
-        if (
-          previousWindow &&
-          previousWindow !== win &&
-          typeof previousWindow.isDestroyed === "function" &&
-          !previousWindow.isDestroyed()
-        ) {
-          try {
-            previousWindow.close();
-          } catch {}
+        if (previousWindow && previousWindow !== win) {
+          safeCloseElectronWindow(previousWindow);
         }
       };
 
@@ -567,10 +606,12 @@ export async function openFloatingTextWindow(options: {
           clearTimeout(activeElectronFallbackShowTimer);
           activeElectronFallbackShowTimer = null;
         }
-        if (!win.isDestroyed()) {
-          win.show();
-          win.focus();
-        }
+        try {
+          if (!win.isDestroyed()) {
+            win.show();
+            win.focus();
+          }
+        } catch {}
         closePreviousWindow();
       };
       win.once("ready-to-show", showNewAndClosePrevious);

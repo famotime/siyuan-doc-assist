@@ -7,6 +7,7 @@ import {
   simpleMarkdownToHtml
 } from "@/core/floating-text-core";
 import { MARKED_UMD_SOURCE } from "./marked-source";
+import PINYIN_MATCH_UMD_SOURCE from "pinyin-match/dist/main.js?raw";
 import { getFloatingWindowStyles } from "./floating-window-styles";
 import { buildFloatingWindowClientScript } from "./floating-window-client-script";
 
@@ -203,7 +204,7 @@ export function buildFloatingWindowHtml(options: {
             type="text"
             class="ft-search-input"
             id="ft-search-input"
-            placeholder="搜索关键词 (↑↓选择, Enter复制)..."
+            placeholder="搜索关键词/拼音 (↑↓选择, Enter复制)..."
             autocomplete="off"
             spellcheck="false"
           />
@@ -266,6 +267,29 @@ export function buildFloatingWindowHtml(options: {
             }
           } catch (e) {
             console.warn("[DocAssistant][FloatingText] marked init error:", e);
+          }
+        })();
+      </script>
+
+      <!-- 内置轻量安全沙箱 PinyinMatch 检索引擎 -->
+      <script>
+        (function() {
+          var globalObj = typeof window !== "undefined" ? window : this;
+          var dummyExports = {};
+          var dummyModule = { exports: dummyExports };
+          try {
+            var initPinyinMatch = new Function("exports", "module", "globalThis", ${JSON.stringify(PINYIN_MATCH_UMD_SOURCE)});
+            initPinyinMatch(dummyExports, dummyModule, globalObj);
+            var pm =
+              (dummyModule.exports && dummyModule.exports.default) ||
+              dummyModule.exports ||
+              (dummyExports && dummyExports.default) ||
+              dummyExports;
+            if (pm && typeof pm.match === "function") {
+              globalObj.PinyinMatch = pm;
+            }
+          } catch (e) {
+            console.warn("[DocAssistant][FloatingText] pinyin-match init error:", e);
           }
         })();
       </script>

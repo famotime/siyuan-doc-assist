@@ -19,7 +19,13 @@ export type FloatingWindowClientScriptParams = {
 };
 
 const CLIENT_SCRIPT_BODY_PART1 = `          window.__docAssistantFloatingClientActive = true;
+          let isClosingFloatingWindow = false;
           function closeFloatingWindow() {
+            if (isClosingFloatingWindow) {
+              return;
+            }
+            isClosingFloatingWindow = true;
+
             if (isDialogFallback) {
               try {
                 const evt = new CustomEvent("doc-assistant-floating-close", { bubbles: true, composed: true });
@@ -37,7 +43,9 @@ const CLIENT_SCRIPT_BODY_PART1 = `          window.__docAssistantFloatingClientA
 
             try {
               if (electronWin && typeof electronWin.close === "function") {
-                electronWin.close();
+                if (typeof electronWin.isDestroyed !== "function" || !electronWin.isDestroyed()) {
+                  electronWin.close();
+                }
                 return;
               }
             } catch (e) {}
@@ -49,6 +57,12 @@ const CLIENT_SCRIPT_BODY_PART1 = `          window.__docAssistantFloatingClientA
                 const ipc = elMod && elMod.ipcRenderer;
                 if (ipc && typeof ipc.send === "function") {
                   ipc.send("siyuan-doc-assist-close-window");
+                  setTimeout(function() {
+                    try {
+                      window.close();
+                    } catch (e) {}
+                  }, 120);
+                  return;
                 }
               }
             } catch (e) {}
@@ -589,38 +603,136 @@ const CLIENT_SCRIPT_BODY_PART1 = `          window.__docAssistantFloatingClientA
               .split("'").join("&#39;");
           }
 
+          function getPinyinMatcher() {
+            if (typeof window !== "undefined" && window.PinyinMatch && typeof window.PinyinMatch.match === "function") {
+              return window.PinyinMatch;
+            }
+            if (typeof globalThis !== "undefined" && globalThis.PinyinMatch && typeof globalThis.PinyinMatch.match === "function") {
+              return globalThis.PinyinMatch;
+            }
+            if (typeof PinyinMatch !== "undefined" && PinyinMatch && typeof PinyinMatch.match === "function") {
+              return PinyinMatch;
+            }
+            return null;
+          }
+
+          function matchesSearchKeyword(target, keyword) {
+            if (!target || !keyword) return false;
+            var normalizedKeyword = keyword.toLowerCase();
+            if (target.toLowerCase().indexOf(normalizedKeyword) !== -1) {
+              return true;
+            }
+            var pm = getPinyinMatcher();
+            if (!pm) return false;
+            try {
+              var m = pm.match(target, normalizedKeyword);
+              return Array.isArray(m) && m.length >= 2;
+            } catch (e) {
+              return false;
+            }
+          }
+
+          function filterSearchCandidates(candidates, keywords) {
+            if (!candidates || !keywords || keywords.length === 0) return [];
+            return candidates.filter(function(item) {
+              var target = item.cleanText || item.displayText || item.rawText;
+              return keywords.every(function(kw) {
+                return matchesSearchKeyword(target, kw);
+              });
+            });
+          }
+
+          function collectKeywordMatchRanges(text, keywords) {
+            var ranges = [];
+            var lowerText = text.toLowerCase();
+            var sameCaseLength = lowerText.length === text.length;
+            var pm = getPinyinMatcher();
+            // 反斜杠必须最先转义，否则先转义产生的 "\." 会被二次转义破坏（见 floating-window-search-parity 测试）
+            var specialChars = ["\\\\", ".", "*", "+", "?", "^", "$", "{", "}", "(", ")", "|", "[", "]"];
+
+            for (var i = 0; i < keywords.length; i++) {
+              var kw = keywords[i] ? keywords[i].toLowerCase() : "";
+              if (!kw) continue;
+
+              // 1. 收集所有原文子串命中区间
+              if (sameCaseLength) {
+                var pos = 0;
+                while (pos <= text.length - kw.length) {
+                  var idx = lowerText.indexOf(kw, pos);
+                  if (idx === -1) break;
+                  ranges.push([idx, idx + kw.length]);
+                  pos = idx + kw.length;
+                }
+              } else {
+                var escapedKw = kw;
+                for (var sc = 0; sc < specialChars.length; sc++) {
+                  escapedKw = escapedKw.split(specialChars[sc]).join("\\\\" + specialChars[sc]);
+                }
+                var regex = new RegExp(escapedKw, "gi");
+                var m = regex.exec(text);
+                while (m !== null) {
+                  if (m[0].length === 0) break;
+                  ranges.push([m.index, m.index + m[0].length]);
+                  m = regex.exec(text);
+                }
+              }
+
+              // 2. 收集所有拼音全拼/首字母命中区间
+              if (pm) {
+                var offset = 0;
+                while (offset < text.length) {
+                  var sub = offset === 0 ? text : text.slice(offset);
+                  var matched = null;
+                  try {
+                    matched = pm.match(sub, kw);
+                  } catch (e) {
+                    matched = null;
+                  }
+                  if (!Array.isArray(matched) || matched.length < 2) break;
+                  var start = offset + matched[0];
+                  var end = offset + matched[1] + 1;
+                  if (start < 0 || end <= start || end > text.length) break;
+                  ranges.push([start, end]);
+                  offset = end;
+                }
+              }
+            }
+
+            if (ranges.length === 0) return [];
+            ranges.sort(function(a, b) {
+              return a[0] - b[0] || a[1] - b[1];
+            });
+            var merged = [ranges[0]];
+            for (var r = 1; r < ranges.length; r++) {
+              var next = ranges[r];
+              var last = merged[merged.length - 1];
+              if (next[0] <= last[1]) {
+                last[1] = Math.max(last[1], next[1]);
+              } else {
+                merged.push([next[0], next[1]]);
+              }
+            }
+            return merged;
+          }
+
           function highlightKeywords(text, keywords) {
             if (!text) return "";
             if (!keywords || keywords.length === 0) return escapeHtmlText(text);
-            var escapedKws = [];
-            // 反斜杠必须最先转义，否则先转义产生的 "\." 会被二次转义破坏（见 floating-window-search-parity 测试）
-            var specialChars = ["\\\\", ".", "*", "+", "?", "^", "$", "{", "}", "(", ")", "|", "[", "]"];
-            for (var i = 0; i < keywords.length; i++) {
-              var curKw = keywords[i];
-              for (var sc = 0; sc < specialChars.length; sc++) {
-                curKw = curKw.split(specialChars[sc]).join("\\\\" + specialChars[sc]);
-              }
-              escapedKws.push(curKw);
-            }
-            var pattern = "(" + escapedKws.join("|") + ")";
-            var regex = new RegExp(pattern, "gi");
-            var parts = text.split(regex);
+            var mergedRanges = collectKeywordMatchRanges(text, keywords);
+            if (mergedRanges.length === 0) return escapeHtmlText(text);
             var out = [];
-            for (var j = 0; j < parts.length; j++) {
-              var p = parts[j];
-              var lowerP = p.toLowerCase();
-              var isHit = false;
-              for (var k = 0; k < keywords.length; k++) {
-                if (keywords[k] === lowerP) {
-                  isHit = true;
-                  break;
-                }
+            var cursor = 0;
+            for (var i = 0; i < mergedRanges.length; i++) {
+              var start = mergedRanges[i][0];
+              var end = mergedRanges[i][1];
+              if (start > cursor) {
+                out.push(escapeHtmlText(text.slice(cursor, start)));
               }
-              if (isHit) {
-                out.push('<mark class="ft-search-highlight">' + escapeHtmlText(p) + "</mark>");
-              } else {
-                out.push(escapeHtmlText(p));
-              }
+              out.push('<mark class="ft-search-highlight">' + escapeHtmlText(text.slice(start, end)) + "</mark>");
+              cursor = end;
+            }
+            if (cursor < text.length) {
+              out.push(escapeHtmlText(text.slice(cursor)));
             }
             return out.join("");
           }
@@ -794,13 +906,7 @@ const CLIENT_SCRIPT_BODY_PART1 = `          window.__docAssistantFloatingClientA
             var curText = getCurrentText() || originalText;
             var allCandidates = parseCandidates(curText);
             var keywords = query.toLowerCase().split(/\\s+/).filter(Boolean);
-
-            var matched = allCandidates.filter(function(item) {
-              var target = (item.cleanText || item.displayText || item.rawText).toLowerCase();
-              return keywords.every(function(kw) {
-                return target.indexOf(kw) !== -1;
-              });
-            });
+            var matched = filterSearchCandidates(allCandidates, keywords);
 
             currentMatchedCandidates = matched;
 
