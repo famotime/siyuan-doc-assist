@@ -275,9 +275,20 @@
   );
 }
 
+.doc-assistant-keyinfo__action-drag-handle,
 .doc-assistant-keyinfo__action-favorite-btn {
   border-color: var(--da-border-soft);
   background: color-mix(in srgb, var(--da-bg-elev-2) 88%, transparent);
+}
+
+.doc-assistant-keyinfo__action-drag-handle {
+  color: var(--da-text-2);
+}
+
+.doc-assistant-keyinfo__action-row:hover .doc-assistant-keyinfo__action-drag-handle,
+.doc-assistant-keyinfo__action-drag-handle:hover {
+  border-color: var(--da-border-strong);
+  color: var(--doc-assistant-accent);
 }
 
 .doc-assistant-keyinfo__row {

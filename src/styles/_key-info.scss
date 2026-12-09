@@ -468,13 +468,33 @@
 
 .doc-assistant-keyinfo__action-drag-handle {
   flex: 0 0 auto;
-  color: color-mix(in srgb, var(--b3-theme-on-surface) 42%, transparent);
-  font-size: 12px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--b3-border-color) 78%, transparent);
+  background: color-mix(in srgb, var(--b3-theme-surface) 88%, #e2f5eb 12%);
+  color: color-mix(in srgb, var(--b3-theme-on-surface-light) 85%, #567e66 15%);
   line-height: 1;
-  letter-spacing: 0;
   user-select: none;
   cursor: grab;
-  padding: 0 2px;
+  padding: 0;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.doc-assistant-keyinfo__action-drag-handle-icon {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.doc-assistant-keyinfo__action-row.is-dragging .doc-assistant-keyinfo__action-drag-handle,
+.doc-assistant-keyinfo__action-drag-handle:active {
+  cursor: grabbing;
 }
 
 .doc-assistant-keyinfo__action-favorite-btn {

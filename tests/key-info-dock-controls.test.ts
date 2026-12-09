@@ -644,6 +644,12 @@ describe("key-info-dock controls", () => {
       '.doc-assistant-keyinfo__action-row[data-favorite-copy="true"]'
     ) as NodeListOf<HTMLDivElement>;
     expect(favRows).toHaveLength(2);
+    const dragHandle = favRows[0].querySelector(".doc-assistant-keyinfo__action-drag-handle");
+    const dragHandleSvg = dragHandle?.querySelector(".doc-assistant-keyinfo__action-drag-handle-icon");
+    expect(dragHandle).not.toBeNull();
+    expect(dragHandle?.textContent).toBe("");
+    expect(dragHandleSvg?.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(dragHandleSvg?.querySelectorAll("circle")).toHaveLength(6);
     favRows[0].getBoundingClientRect = () =>
       ({ top: 0, height: 40, bottom: 40, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON: () => {} } as DOMRect);
 

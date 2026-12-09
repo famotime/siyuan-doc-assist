@@ -109,6 +109,23 @@ const GROUP_SVG_PATHS: Record<string, string> = {
     '<rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />'
 };
 
+const DRAG_HANDLE_SVG_PATHS =
+  '<circle cx="9" cy="5" r="1" /><circle cx="9" cy="12" r="1" /><circle cx="9" cy="19" r="1" /><circle cx="15" cy="5" r="1" /><circle cx="15" cy="12" r="1" /><circle cx="15" cy="19" r="1" />';
+
+function createDragHandleIconNode(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.classList.add("doc-assistant-keyinfo__action-drag-handle-icon");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.innerHTML = DRAG_HANDLE_SVG_PATHS;
+  return svg;
+}
+
 function createGroupIconNode(groupKey: string): SVGSVGElement | null {
   const innerSvg = GROUP_SVG_PATHS[groupKey];
   if (!innerSvg) {
@@ -447,7 +464,7 @@ export function renderKeyInfoDockDocActions(options: RenderDocActionsOptions) {
 
     const dragHandle = document.createElement("span");
     dragHandle.className = "doc-assistant-keyinfo__action-drag-handle";
-    dragHandle.textContent = "⋮⋮";
+    dragHandle.appendChild(createDragHandleIconNode());
     dragHandle.title = rowOptions.favoriteCopy ? "拖动收藏排序" : "拖动排序";
     dragHandle.setAttribute("aria-hidden", "true");
 
