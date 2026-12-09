@@ -80,19 +80,31 @@ describe("key-info-dock controls", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
 
+    const onCopy = vi.fn();
     const onFloatSelectedText = vi.fn();
     const onGenerateCanvas = vi.fn();
+    const onDocActionOrderReset = vi.fn();
     const dock = createKeyInfoDock(host, {
       onExport: () => {},
+      onCopy,
       onFloatSelectedText,
-      onGenerateCanvas
+      onGenerateCanvas,
+      onDocActionOrderReset
     });
 
     const footerButtons = Array.from(
       host.querySelectorAll(".doc-assistant-keyinfo__footer > .doc-assistant-keyinfo__footer-btn")
     ) as HTMLButtonElement[];
+    const docProcessFooterButtons = Array.from(
+      host.querySelectorAll(
+        ".doc-assistant-keyinfo__doc-process-footer > .doc-assistant-keyinfo__footer-btn"
+      )
+    ) as HTMLButtonElement[];
     const refreshBtn = host.querySelector(
       ".doc-assistant-keyinfo__footer-btn--refresh"
+    ) as HTMLButtonElement | null;
+    const copyBtn = host.querySelector(
+      ".doc-assistant-keyinfo__footer-btn--copy"
     ) as HTMLButtonElement | null;
     const floatBtn = host.querySelector(
       ".doc-assistant-keyinfo__footer-btn--float"
@@ -103,54 +115,57 @@ describe("key-info-dock controls", () => {
     const canvasBtn = host.querySelector(
       ".doc-assistant-keyinfo__footer-btn--canvas"
     ) as HTMLButtonElement | null;
+    const resetBtn = host.querySelector(
+      ".doc-assistant-keyinfo__action-reset-btn"
+    ) as HTMLButtonElement | null;
 
     expect(refreshBtn).not.toBeNull();
+    expect(copyBtn).not.toBeNull();
     expect(floatBtn).not.toBeNull();
     expect(exportBtn).not.toBeNull();
     expect(canvasBtn).not.toBeNull();
-    expect(footerButtons).toEqual([refreshBtn, floatBtn, exportBtn, canvasBtn]);
+    expect(resetBtn).not.toBeNull();
+    expect(footerButtons).toEqual([refreshBtn, copyBtn, exportBtn, canvasBtn]);
+    expect(docProcessFooterButtons).toEqual([floatBtn, resetBtn]);
 
     expect(refreshBtn?.textContent).toContain("刷新");
+    expect(copyBtn?.textContent).toContain("复制");
     expect(floatBtn?.textContent).toContain("悬浮");
     expect(exportBtn?.textContent).toContain("导出");
     expect(canvasBtn?.textContent).toContain("无界");
+    expect(resetBtn?.textContent).toContain("重置排序");
 
-    expect(refreshBtn?.classList.contains("ariaLabel")).toBe(true);
-    expect(floatBtn?.classList.contains("ariaLabel")).toBe(true);
-    expect(exportBtn?.classList.contains("ariaLabel")).toBe(true);
-    expect(canvasBtn?.classList.contains("ariaLabel")).toBe(true);
+    [refreshBtn, copyBtn, exportBtn, canvasBtn, floatBtn, resetBtn].forEach((btn) => {
+      expect(btn?.classList.contains("b3-button")).toBe(true);
+      expect(btn?.classList.contains("b3-button--outline")).toBe(true);
+      expect(btn?.classList.contains("b3-button--small")).toBe(true);
+      expect(btn?.classList.contains("doc-assistant-keyinfo__footer-btn")).toBe(true);
+      expect(btn?.classList.contains("ariaLabel")).toBe(true);
+      expect(btn?.title).toBe("");
+      const svg = btn?.querySelector(".doc-assistant-keyinfo__footer-icon-svg");
+      expect(svg).not.toBeNull();
+      expect(svg?.getAttribute("viewBox")).toBe("0 0 24 24");
+    });
 
     expect(refreshBtn?.getAttribute("aria-label")).toBe("重新提取当前文档关键信息");
+    expect(copyBtn?.getAttribute("aria-label")).toBe("复制当前显示的关键内容");
     expect(floatBtn?.getAttribute("aria-label")).toBe("悬浮选中文本，未选中文本时自动悬浮整篇文档");
     expect(exportBtn?.getAttribute("aria-label")).toBe("将关键信息导出为 Markdown 文档");
     expect(canvasBtn?.getAttribute("aria-label")).toBe("将关键信息发送至「无界」插件生成画板");
-
-    expect(refreshBtn?.title).toBe("");
-    expect(floatBtn?.title).toBe("");
-    expect(exportBtn?.title).toBe("");
-    expect(canvasBtn?.title).toBe("");
-
-    const refreshSvg = refreshBtn?.querySelector(".doc-assistant-keyinfo__footer-icon-svg");
-    const floatSvg = floatBtn?.querySelector(".doc-assistant-keyinfo__footer-icon-svg");
-    const exportSvg = exportBtn?.querySelector(".doc-assistant-keyinfo__footer-icon-svg");
-    const canvasSvg = canvasBtn?.querySelector(".doc-assistant-keyinfo__footer-icon-svg");
-
-    expect(refreshSvg).not.toBeNull();
-    expect(floatSvg).not.toBeNull();
-    expect(exportSvg).not.toBeNull();
-    expect(canvasSvg).not.toBeNull();
-
-    expect(refreshSvg?.getAttribute("viewBox")).toBe("0 0 24 24");
-    expect(floatSvg?.getAttribute("viewBox")).toBe("0 0 24 24");
-    expect(exportSvg?.getAttribute("viewBox")).toBe("0 0 24 24");
-    expect(canvasSvg?.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(resetBtn?.getAttribute("aria-label")).toBe("恢复文档命令默认排序");
 
     const mousedownEvent = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
     floatBtn?.dispatchEvent(mousedownEvent);
     expect(mousedownEvent.defaultPrevented).toBe(true);
 
+    copyBtn?.click();
+    expect(onCopy).toHaveBeenCalledTimes(1);
+
     floatBtn?.click();
     expect(onFloatSelectedText).toHaveBeenCalledTimes(1);
+
+    resetBtn?.click();
+    expect(onDocActionOrderReset).toHaveBeenCalledTimes(1);
 
     canvasBtn?.click();
     expect(onGenerateCanvas).toHaveBeenCalledTimes(1);
@@ -464,9 +479,10 @@ describe("key-info-dock controls", () => {
     document.body.appendChild(host);
 
     const onRefresh = vi.fn();
+    const onCopy = vi.fn();
     const onExport = vi.fn();
     const onItemClick = vi.fn();
-    const dock = createKeyInfoDock(host, { onRefresh, onExport, onItemClick });
+    const dock = createKeyInfoDock(host, { onRefresh, onCopy, onExport, onItemClick });
 
     dock.setState({
       items: [buildItem("1", "bold"), buildItem("2", "title")],
@@ -479,6 +495,9 @@ describe("key-info-dock controls", () => {
     const refreshBtn = host.querySelector(
       ".doc-assistant-keyinfo__footer-btn--refresh"
     ) as HTMLButtonElement | null;
+    const copyBtn = host.querySelector(
+      ".doc-assistant-keyinfo__footer-btn--copy"
+    ) as HTMLButtonElement | null;
     const exportBtn = host.querySelector(
       ".doc-assistant-keyinfo__footer-btn--export"
     ) as HTMLButtonElement | null;
@@ -488,15 +507,18 @@ describe("key-info-dock controls", () => {
 
     expect(row).toBeTruthy();
     expect(refreshBtn?.disabled).toBe(false);
+    expect(copyBtn?.disabled).toBe(false);
     expect(exportBtn?.disabled).toBe(false);
     expect(boldFilter?.disabled).toBe(false);
 
     row!.click();
     refreshBtn!.click();
+    copyBtn!.click();
     exportBtn!.click();
 
     expect(onItemClick).toHaveBeenCalledTimes(1);
     expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(onCopy).toHaveBeenCalledTimes(1);
     expect(onExport).toHaveBeenCalledTimes(1);
 
     dock.setState({
@@ -516,6 +538,7 @@ describe("key-info-dock controls", () => {
     expect(loadingOverlay?.classList.contains("is-visible")).toBe(true);
     expect(loadingSpinner).toBeTruthy();
     expect(refreshBtn?.disabled).toBe(true);
+    expect(copyBtn?.disabled).toBe(true);
     expect(exportBtn?.disabled).toBe(true);
     expect(boldFilter?.disabled).toBe(true);
     expect(loadingRow?.classList.contains("is-clickable")).toBe(false);
@@ -523,10 +546,12 @@ describe("key-info-dock controls", () => {
 
     loadingRow?.click();
     refreshBtn?.click();
+    copyBtn?.click();
     exportBtn?.click();
 
     expect(onItemClick).toHaveBeenCalledTimes(1);
     expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(onCopy).toHaveBeenCalledTimes(1);
     expect(onExport).toHaveBeenCalledTimes(1);
 
     dock.setState({
@@ -537,6 +562,7 @@ describe("key-info-dock controls", () => {
 
     expect(loadingOverlay?.classList.contains("is-visible")).toBe(false);
     expect(refreshBtn?.disabled).toBe(false);
+    expect(copyBtn?.disabled).toBe(false);
     expect(exportBtn?.disabled).toBe(false);
     expect(boldFilter?.disabled).toBe(false);
 

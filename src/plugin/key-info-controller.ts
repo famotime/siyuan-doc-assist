@@ -92,6 +92,9 @@ export class KeyInfoController {
             ...createKeyInfoControllerDockCallbacks({
               deps: this.deps,
               onExport: () => this.exportKeyInfoMarkdown(),
+              onCopy: () => {
+                void this.copyKeyInfoMarkdown();
+              },
               onGenerateCanvas: () => this.generateCanvas(),
               onRefresh: () => this.refresh(),
               onDocProcessActivate: () => this.syncCurrentDocReadonlyState(),
@@ -285,7 +288,35 @@ export class KeyInfoController {
     });
   }
 
-  private async exportKeyInfoMarkdown() {
+  private async copyKeyInfoMarkdown() {
+    if (!this.keyInfoDock) {
+      return;
+    }
+    const items = this.keyInfoDock.getVisibleItems();
+    if (!items.length) {
+      showMessage("没有可复制的关键内容", 4000, "info");
+      return;
+    }
+
+    const content = buildKeyInfoMarkdown(items);
+    try {
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.writeText === "function"
+      ) {
+        await navigator.clipboard.writeText(content);
+        showMessage(`已复制 ${items.length} 条关键内容到剪贴板`, 5000, "info");
+        return;
+      }
+      showMessage("复制关键内容失败：当前环境不支持剪贴板写入", 5000, "error");
+    } catch (error) {
+      console.warn("[doc-assist] Copy markdown to clipboard failed:", error);
+      showMessage("复制关键内容失败", 5000, "error");
+    }
+  }
+
+  private exportKeyInfoMarkdown() {
     if (!this.keyInfoDock) {
       return;
     }
@@ -300,22 +331,7 @@ export class KeyInfoController {
     const content = buildKeyInfoMarkdown(items);
     const fileName = this.buildKeyInfoFileName(docTitle);
     this.triggerMarkdownDownload(fileName, content);
-
-    let copied = false;
-    try {
-      if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        await navigator.clipboard.writeText(content);
-        copied = true;
-      }
-    } catch (error) {
-      console.warn("[doc-assist] Copy markdown to clipboard failed:", error);
-    }
-
-    if (copied) {
-      showMessage(`已导出 ${items.length} 条关键内容并已复制到剪贴板`, 5000, "info");
-    } else {
-      showMessage(`已导出 ${items.length} 条关键内容`, 5000, "info");
-    }
+    showMessage(`已导出 ${items.length} 条关键内容`, 5000, "info");
   }
 
   private buildKeyInfoFileName(docTitle: string): string {

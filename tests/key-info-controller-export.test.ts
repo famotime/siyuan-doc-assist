@@ -118,7 +118,7 @@ describe("key-info-controller export", () => {
     host.remove();
   });
 
-  test("downloads markdown, copies to clipboard, and shows success message", async () => {
+  test("downloads markdown without copying to clipboard and shows export message", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
 
@@ -162,9 +162,9 @@ describe("key-info-controller export", () => {
     await Promise.resolve();
 
     expect(createObjectURLMock).toHaveBeenCalledTimes(1);
-    expect(writeTextMock).toHaveBeenCalledWith("==重点一==\n==重点二==");
+    expect(writeTextMock).not.toHaveBeenCalled();
     expect(showMessageMock).toHaveBeenCalledWith(
-      "已导出 2 条关键内容并已复制到剪贴板",
+      "已导出 2 条关键内容",
       5000,
       "info"
     );
@@ -173,7 +173,124 @@ describe("key-info-controller export", () => {
     host.remove();
   });
 
-  test("falls back to standard message when clipboard writeText fails", async () => {
+  test("copy button shows notice when there are no visible items", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+
+    getDocKeyInfoMock.mockResolvedValue({
+      docTitle: "测试文档",
+      items: []
+    });
+
+    const controller = new KeyInfoController({
+      isMobile: () => false,
+      getCurrentDocId: () => "doc-1",
+      getCurrentProtyle: () => undefined,
+      resolveDocId: () => "doc-1",
+      runAction: vi.fn().mockResolvedValue(undefined),
+      actions: () => [],
+      getDocMenuRegistrationState: () => buildDefaultDocMenuRegistration([]),
+      setAllDocMenuRegistration: vi.fn(),
+      setSingleDocMenuRegistration: vi.fn(),
+      setDocActionOrder: vi.fn(),
+      resetDocActionOrder: vi.fn(),
+      getDocFavoriteActionKeys: () => [],
+      setDocActionFavorite: vi.fn(),
+      setDocFavoriteActionOrder: vi.fn()
+    });
+
+    controller.registerDock({
+      addDock: (config: any) => {
+        config.init({ element: host });
+      }
+    });
+
+    await controller.refresh();
+
+    const copyBtn = host.querySelector(
+      ".doc-assistant-keyinfo__footer-btn--copy"
+    ) as HTMLButtonElement;
+    expect(copyBtn).not.toBeNull();
+
+    copyBtn.click();
+    await Promise.resolve();
+
+    expect(writeTextMock).not.toHaveBeenCalled();
+    expect(showMessageMock).toHaveBeenCalledWith("没有可复制的关键内容", 4000, "info");
+
+    controller.destroy();
+    host.remove();
+  });
+
+  test("copy button copies currently displayed key info items according to active filter", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+
+    getDocKeyInfoMock.mockResolvedValue({
+      docTitle: "测试文档",
+      items: [
+        buildItem("1", "重点一"),
+        {
+          id: "2",
+          type: "bold",
+          text: "加粗项",
+          raw: "**加粗项**",
+          offset: 0,
+          blockId: "block-2",
+          blockSort: 1,
+          order: 1
+        }
+      ]
+    });
+
+    const controller = new KeyInfoController({
+      isMobile: () => false,
+      getCurrentDocId: () => "doc-1",
+      getCurrentProtyle: () => undefined,
+      resolveDocId: () => "doc-1",
+      runAction: vi.fn().mockResolvedValue(undefined),
+      actions: () => [],
+      getDocMenuRegistrationState: () => buildDefaultDocMenuRegistration([]),
+      setAllDocMenuRegistration: vi.fn(),
+      setSingleDocMenuRegistration: vi.fn(),
+      setDocActionOrder: vi.fn(),
+      resetDocActionOrder: vi.fn(),
+      getDocFavoriteActionKeys: () => [],
+      setDocActionFavorite: vi.fn(),
+      setDocFavoriteActionOrder: vi.fn(),
+      getKeyInfoFilter: () => ["highlight"]
+    });
+
+    controller.registerDock({
+      addDock: (config: any) => {
+        config.init({ element: host });
+      }
+    });
+
+    await controller.refresh();
+
+    const copyBtn = host.querySelector(
+      ".doc-assistant-keyinfo__footer-btn--copy"
+    ) as HTMLButtonElement;
+    expect(copyBtn).not.toBeNull();
+
+    copyBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(createObjectURLMock).not.toHaveBeenCalled();
+    expect(writeTextMock).toHaveBeenCalledWith("==重点一==");
+    expect(showMessageMock).toHaveBeenCalledWith(
+      "已复制 1 条关键内容到剪贴板",
+      5000,
+      "info"
+    );
+
+    controller.destroy();
+    host.remove();
+  });
+
+  test("copy button reports error when clipboard writeText fails", async () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
 
@@ -209,20 +326,15 @@ describe("key-info-controller export", () => {
 
     await controller.refresh();
 
-    const exportBtn = host.querySelector(
-      ".doc-assistant-keyinfo__footer-btn--export"
+    const copyBtn = host.querySelector(
+      ".doc-assistant-keyinfo__footer-btn--copy"
     ) as HTMLButtonElement;
 
-    exportBtn.click();
+    copyBtn.click();
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(createObjectURLMock).toHaveBeenCalledTimes(1);
-    expect(showMessageMock).toHaveBeenCalledWith(
-      "已导出 1 条关键内容",
-      5000,
-      "info"
-    );
+    expect(showMessageMock).toHaveBeenCalledWith("复制关键内容失败", 5000, "error");
 
     controller.destroy();
     host.remove();

@@ -175,17 +175,6 @@
   transform: translateY(0);
 }
 
-.doc-assistant-keyinfo__doc-process-footer {
-  padding: 8px 2px 2px;
-}
-
-.doc-assistant-keyinfo__action-reset-btn {
-  border-radius: 999px;
-  border-color: var(--da-border-soft);
-  color: var(--da-text-2);
-  background: color-mix(in srgb, var(--da-bg-elev-2) 80%, transparent);
-}
-
 .doc-assistant-keyinfo__action-separator {
   margin: 6px 0 3px;
 }
@@ -401,7 +390,8 @@
   text-align: center;
 }
 
-.doc-assistant-keyinfo__footer {
+.doc-assistant-keyinfo__footer,
+.doc-assistant-keyinfo__doc-process-footer {
   border-top-color: var(--da-border-soft);
   padding-top: 8px;
 }
@@ -410,9 +400,8 @@
   box-shadow: var(--da-shadow-sm);
 }
 
-.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn--refresh.b3-button.b3-button--outline,
-.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn--float.b3-button.b3-button--outline,
-.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn--export.b3-button.b3-button--outline {
+.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn.b3-button.b3-button--outline,
+.doc-assistant-keyinfo__doc-process-footer .doc-assistant-keyinfo__footer-btn.b3-button.b3-button--outline {
   color: var(--da-footer-btn-text);
   border-color: var(--da-footer-btn-border);
   background-color: var(--da-footer-btn-bg-strong);
@@ -433,9 +422,8 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
-.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn--refresh.b3-button.b3-button--outline:hover,
-.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn--float.b3-button.b3-button--outline:hover,
-.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn--export.b3-button.b3-button--outline:hover {
+.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn.b3-button.b3-button--outline:hover,
+.doc-assistant-keyinfo__doc-process-footer .doc-assistant-keyinfo__footer-btn.b3-button.b3-button--outline:hover {
   color: var(--doc-assistant-accent-text);
   border-color: color-mix(in srgb, var(--doc-assistant-accent-strong) 82%, var(--b3-border-color));
   background-color: var(--da-footer-btn-hover);
@@ -456,10 +444,8 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-.doc-assistant-keyinfo__footer-btn--refresh .doc-assistant-keyinfo__footer-icon,
-.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn--float .doc-assistant-keyinfo__footer-icon,
-.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn--export .doc-assistant-keyinfo__footer-icon,
-.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn--canvas .doc-assistant-keyinfo__footer-icon {
+.doc-assistant-keyinfo__footer .doc-assistant-keyinfo__footer-btn .doc-assistant-keyinfo__footer-icon,
+.doc-assistant-keyinfo__doc-process-footer .doc-assistant-keyinfo__footer-btn .doc-assistant-keyinfo__footer-icon {
   color: inherit;
   text-shadow: none;
 }

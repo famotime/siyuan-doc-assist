@@ -27,6 +27,7 @@ type KeyInfoControllerDockDeps = {
 export function createKeyInfoControllerDockCallbacks(options: {
   deps: KeyInfoControllerDockDeps;
   onExport: () => void;
+  onCopy?: () => void;
   onFloatSelectedText?: () => void;
   onGenerateCanvas: () => void;
   onRefresh: () => Promise<void> | void;
@@ -36,6 +37,7 @@ export function createKeyInfoControllerDockCallbacks(options: {
   const {
     deps,
     onExport,
+    onCopy,
     onFloatSelectedText,
     onGenerateCanvas,
     onRefresh,
@@ -44,6 +46,7 @@ export function createKeyInfoControllerDockCallbacks(options: {
   } = options;
   return {
     onExport,
+    onCopy,
     onFloatSelectedText: () => {
       if (onFloatSelectedText) {
         onFloatSelectedText();

@@ -66,6 +66,7 @@ export type KeyInfoDockState = {
 
 export type KeyInfoDockCallbacks = {
   onExport: () => void;
+  onCopy?: () => void;
   onFloatSelectedText?: () => void;
   onGenerateCanvas?: () => void;
   onRefresh?: () => void;
@@ -145,6 +146,7 @@ export function createKeyInfoDock(
     filterButtons,
     filterToggleButton,
     refreshButton,
+    copyButton,
     exportButton,
     canvasButton,
     list,
@@ -183,6 +185,7 @@ export function createKeyInfoDock(
       setState({ filtersExpanded: !state.filtersExpanded });
     },
     onRefresh: () => callbacks.onRefresh?.(),
+    onCopy: () => callbacks.onCopy?.(),
     onFloatSelectedText: () => callbacks.onFloatSelectedText?.(),
     onExport: () => callbacks.onExport(),
     onGenerateCanvas: () => callbacks.onGenerateCanvas?.(),
@@ -390,6 +393,7 @@ export function createKeyInfoDock(
     keyInfoLoadingOverlay.classList.toggle("is-visible", state.loading);
     keyInfoLoadingOverlay.setAttribute("aria-hidden", state.loading ? "false" : "true");
     refreshButton.disabled = state.loading;
+    copyButton.disabled = state.loading;
     exportButton.disabled = state.loading;
     canvasButton.disabled = state.loading;
   };

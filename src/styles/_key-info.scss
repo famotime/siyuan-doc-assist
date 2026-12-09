@@ -305,14 +305,6 @@
   background: color-mix(in srgb, var(--b3-theme-background) 94%, #dcf3e7 6%);
 }
 
-.doc-assistant-keyinfo__doc-process-footer {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 2px;
-  justify-content: flex-end;
-}
-
 .doc-assistant-keyinfo__action-group-label,
 .doc-assistant-keyinfo__action-separator-label {
   font-size: 13px;
@@ -781,7 +773,8 @@
   opacity: 0.7;
 }
 
-.doc-assistant-keyinfo__footer {
+.doc-assistant-keyinfo__footer,
+.doc-assistant-keyinfo__doc-process-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -813,7 +806,9 @@
 }
 
 .doc-assistant-keyinfo__footer-btn--refresh,
-.doc-assistant-keyinfo__footer-btn--float {
+.doc-assistant-keyinfo__footer-btn--copy,
+.doc-assistant-keyinfo__footer-btn--float,
+.doc-assistant-keyinfo__footer-btn--reset {
   --keyinfo-footer-color: var(--doc-assistant-accent-strong);
   color: var(--keyinfo-footer-color);
   border-color: color-mix(in srgb, var(--keyinfo-footer-color) 64%, var(--b3-border-color));
@@ -829,7 +824,9 @@
 }
 
 .doc-assistant-keyinfo__footer-btn--refresh:hover,
-.doc-assistant-keyinfo__footer-btn--float:hover {
+.doc-assistant-keyinfo__footer-btn--copy:hover,
+.doc-assistant-keyinfo__footer-btn--float:hover,
+.doc-assistant-keyinfo__footer-btn--reset:hover {
   border-color: color-mix(in srgb, var(--keyinfo-footer-color) 72%, var(--b3-border-color));
   background:
     linear-gradient(
