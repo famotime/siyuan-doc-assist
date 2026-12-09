@@ -68,7 +68,11 @@ describe("key-info-dock-state", () => {
     ["filter", (state: KeyInfoDockStateSnapshot) => ({ ...state, filter: [...state.filter] })],
     ["loading", (state: KeyInfoDockStateSnapshot) => ({ ...state, loading: true })],
     ["emptyText", (state: KeyInfoDockStateSnapshot) => ({ ...state, emptyText: "空" })],
-    ["activeTab", (state: KeyInfoDockStateSnapshot) => ({ ...state, activeTab: "doc-process" })]
+    ["activeTab", (state: KeyInfoDockStateSnapshot) => ({ ...state, activeTab: "doc-process" })],
+    [
+      "groupByHeadingEnabled",
+      (state: KeyInfoDockStateSnapshot) => ({ ...state, groupByHeadingEnabled: true })
+    ]
   ])("marks list for rerender when %s changes", (_, buildNext) => {
     const prev = buildState();
     const next = buildNext(prev);

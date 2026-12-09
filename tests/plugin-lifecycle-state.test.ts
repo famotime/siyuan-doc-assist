@@ -7,6 +7,7 @@ import {
   serializePluginDocMenuState,
   setPluginMouseGestureBindings,
   setPluginMouseGestureEnabled,
+  setPluginKeyInfoGroupByHeadingEnabled,
   setPluginStartupDocProcessTabEnabled,
   setPluginDynamicOutlinePosition
 } from "@/plugin/plugin-lifecycle-state";
@@ -103,6 +104,33 @@ describe("plugin lifecycle state", () => {
 
     const reverted = setPluginStartupDocProcessTabEnabled(updated, false);
     expect(reverted.startupDocProcessTabEnabled).toBe(false);
+  });
+
+  test("defaults, normalizes, serializes and updates keyInfoGroupByHeadingEnabled", () => {
+    const initial = buildDefaultPluginDocMenuState(ACTIONS);
+    expect(initial.keyInfoGroupByHeadingEnabled).toBe(false);
+
+    const stateWithTrue = normalizePluginDocMenuState(
+      { keyInfoGroupByHeadingEnabled: true },
+      ACTIONS
+    );
+    expect(stateWithTrue.keyInfoGroupByHeadingEnabled).toBe(true);
+    expect(
+      normalizePluginDocMenuState({ keyInfoGroupByHeadingEnabled: "invalid" }, ACTIONS)
+        .keyInfoGroupByHeadingEnabled
+    ).toBe(false);
+    expect(serializePluginDocMenuState(stateWithTrue)).toEqual(
+      expect.objectContaining({
+        keyInfoGroupByHeadingEnabled: true
+      })
+    );
+
+    const updated = setPluginKeyInfoGroupByHeadingEnabled(initial, true);
+    expect(updated.keyInfoGroupByHeadingEnabled).toBe(true);
+    expect(initial.keyInfoGroupByHeadingEnabled).toBe(false);
+    expect(setPluginKeyInfoGroupByHeadingEnabled(updated, false).keyInfoGroupByHeadingEnabled).toBe(
+      false
+    );
   });
 
   test("defaults mouse gesture state", () => {

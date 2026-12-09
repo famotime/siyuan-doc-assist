@@ -300,6 +300,16 @@
   padding: 9px 10px 9px 12px;
 }
 
+.doc-assistant-keyinfo__row.is-grouped {
+  padding-left: 11px;
+}
+
+.doc-assistant-keyinfo__collapse-count {
+  color: var(--da-text-3);
+  border-color: var(--da-border-soft);
+  background: color-mix(in srgb, var(--da-bg-elev-1) 80%, transparent);
+}
+
 .doc-assistant-keyinfo__row::before {
   content: "";
   position: absolute;

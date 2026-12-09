@@ -55,6 +55,7 @@ export type PluginDocMenuState = {
   debugLogEnabled: boolean;
   floatingConfig: FloatingTextConfig;
   startupDocProcessTabEnabled: boolean;
+  keyInfoGroupByHeadingEnabled: boolean;
   mouseGestureEnabled: boolean;
   mouseGestureBindings: GestureBindings;
   dynamicOutlineEnabled: boolean;
@@ -72,6 +73,7 @@ type PluginDocMenuStorageV1 = DocMenuRegistrationStorageV1 & {
   debugLogEnabled?: unknown;
   floatingConfig?: unknown;
   startupDocProcessTabEnabled?: unknown;
+  keyInfoGroupByHeadingEnabled?: unknown;
   mouseGestureEnabled?: unknown;
   mouseGestureBindings?: unknown;
   dynamicOutlineEnabled?: unknown;
@@ -96,6 +98,7 @@ export function buildDefaultPluginDocMenuState(
     debugLogEnabled: false,
     floatingConfig: { ...DEFAULT_FLOATING_TEXT_CONFIG },
     startupDocProcessTabEnabled: false,
+    keyInfoGroupByHeadingEnabled: false,
     mouseGestureEnabled: false,
     mouseGestureBindings: { ...DEFAULT_GESTURE_BINDINGS },
     dynamicOutlineEnabled: false,
@@ -122,6 +125,7 @@ export function normalizePluginDocMenuState(
     debugLogEnabled: normalizeStoredDebugLogEnabled(raw),
     floatingConfig: normalizeStoredFloatingConfig(raw),
     startupDocProcessTabEnabled: normalizeStoredStartupDocProcessTabEnabled(raw),
+    keyInfoGroupByHeadingEnabled: normalizeStoredKeyInfoGroupByHeadingEnabled(raw),
     mouseGestureEnabled: normalizeStoredMouseGestureEnabled(raw),
     mouseGestureBindings: normalizeStoredMouseGestureBindings(raw),
     dynamicOutlineEnabled: normalizeStoredDynamicOutlineEnabled(raw),
@@ -183,6 +187,14 @@ function normalizeStoredStartupDocProcessTabEnabled(raw: unknown): boolean {
     return false;
   }
   const value = (raw as PluginDocMenuStorageV1).startupDocProcessTabEnabled;
+  return typeof value === "boolean" ? value : false;
+}
+
+function normalizeStoredKeyInfoGroupByHeadingEnabled(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object") {
+    return false;
+  }
+  const value = (raw as PluginDocMenuStorageV1).keyInfoGroupByHeadingEnabled;
   return typeof value === "boolean" ? value : false;
 }
 
@@ -269,6 +281,7 @@ export function serializePluginDocMenuState(
     debugLogEnabled: state.debugLogEnabled,
     floatingConfig: state.floatingConfig,
     startupDocProcessTabEnabled: state.startupDocProcessTabEnabled,
+    keyInfoGroupByHeadingEnabled: state.keyInfoGroupByHeadingEnabled,
     mouseGestureEnabled: state.mouseGestureEnabled,
     mouseGestureBindings: state.mouseGestureBindings,
     dynamicOutlineEnabled: state.dynamicOutlineEnabled,
@@ -437,6 +450,16 @@ export function setPluginStartupDocProcessTabEnabled(
   return {
     ...state,
     startupDocProcessTabEnabled: Boolean(enabled)
+  };
+}
+
+export function setPluginKeyInfoGroupByHeadingEnabled(
+  state: PluginDocMenuState,
+  enabled: boolean
+): PluginDocMenuState {
+  return {
+    ...state,
+    keyInfoGroupByHeadingEnabled: Boolean(enabled)
   };
 }
 

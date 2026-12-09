@@ -23,6 +23,7 @@ export type BuildPluginSettingPageParams = {
   onDebugLogEnabledChange: (enabled: boolean) => Promise<void>;
   onAutoPasteOnSelectChange: (enabled: boolean) => Promise<void>;
   onStartupDocProcessTabEnabledChange: (enabled: boolean) => Promise<void>;
+  onKeyInfoGroupByHeadingEnabledChange?: (enabled: boolean) => Promise<void>;
   onMouseGestureEnabledChange: (enabled: boolean) => Promise<void>;
   onMouseGestureBindingsChange: (bindings: GestureBindings) => Promise<void>;
   onGestureRecordingChange: (recording: boolean) => void;
@@ -46,6 +47,7 @@ export function buildPluginLifecycleSettingPage(
     debugLogEnabled: state.debugLogEnabled,
     autoPasteOnSelect: state.floatingConfig.autoPasteOnSelect ?? false,
     startupDocProcessTabEnabled: state.startupDocProcessTabEnabled,
+    keyInfoGroupByHeadingEnabled: state.keyInfoGroupByHeadingEnabled,
     mouseGestureEnabled: state.mouseGestureEnabled,
     mouseGestureBindings: state.mouseGestureBindings,
     dynamicOutlineEnabled: state.dynamicOutlineEnabled,
@@ -61,6 +63,7 @@ export function buildPluginLifecycleSettingPage(
     onDebugLogEnabledChange: params.onDebugLogEnabledChange,
     onAutoPasteOnSelectChange: params.onAutoPasteOnSelectChange,
     onStartupDocProcessTabEnabledChange: params.onStartupDocProcessTabEnabledChange,
+    onKeyInfoGroupByHeadingEnabledChange: params.onKeyInfoGroupByHeadingEnabledChange,
     onMouseGestureEnabledChange: params.onMouseGestureEnabledChange,
     onMouseGestureBindingsChange: params.onMouseGestureBindingsChange,
     onGestureRecordingChange: params.onGestureRecordingChange,

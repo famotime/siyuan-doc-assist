@@ -619,6 +619,70 @@
   opacity: 0.6;
 }
 
+.doc-assistant-keyinfo__row.is-grouped {
+  margin-left: var(--keyinfo-indent, 0px);
+  gap: 8px;
+}
+
+.doc-assistant-keyinfo__collapse-btn,
+.doc-assistant-keyinfo__collapse-spacer {
+  width: 16px;
+  height: 18px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.doc-assistant-keyinfo__collapse-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0 -2px 0 0;
+  border-radius: 4px;
+  color: var(--b3-theme-on-surface-light);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--b3-theme-on-surface) 10%, transparent);
+    color: var(--b3-theme-on-surface);
+  }
+
+  &:focus-visible {
+    outline: 1.5px solid color-mix(in srgb, var(--b3-theme-primary) 70%, white);
+    outline-offset: 1px;
+  }
+
+  svg {
+    display: block;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    transition: transform 0.15s ease;
+  }
+
+  &.is-collapsed svg {
+    transform: rotate(-90deg);
+  }
+}
+
+.doc-assistant-keyinfo__collapse-count {
+  flex: 0 0 auto;
+  align-self: center;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--b3-theme-on-surface-light);
+  background: color-mix(in srgb, var(--b3-theme-on-surface) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--b3-border-color) 65%, transparent);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
 .doc-assistant-keyinfo__flash {
   animation: doc-assistant-keyinfo-flash 0.9s ease-out;
 }

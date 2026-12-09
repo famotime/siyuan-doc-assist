@@ -47,6 +47,7 @@ import {
   setFloatingConfig,
   setPluginDocActionFavorite,
   setPluginDocActionOrder,
+  setPluginKeyInfoGroupByHeadingEnabled,
   setPluginStartupDocProcessTabEnabled,
   setPluginDynamicOutlineEnabled,
   setPluginDynamicOutlineFollowKeyInfo,
@@ -158,6 +159,10 @@ export default class DocLinkToolkitPlugin extends Plugin {
 
   get startupDocProcessTabEnabled() {
     return this.menuState.startupDocProcessTabEnabled;
+  }
+
+  get keyInfoGroupByHeadingEnabled() {
+    return this.menuState.keyInfoGroupByHeadingEnabled;
   }
 
   get mouseGestureEnabled() {
@@ -287,7 +292,8 @@ export default class DocLinkToolkitPlugin extends Plugin {
     setDocFavoriteActionOrder: (order) =>
       this.setDocFavoriteActionOrder(order),
     resolveCanvasPlugin: () => resolveCanvasPluginFromPlugins(this.app?.plugins),
-    getStartupDocProcessTabEnabled: () => this.menuState.startupDocProcessTabEnabled
+    getStartupDocProcessTabEnabled: () => this.menuState.startupDocProcessTabEnabled,
+    getKeyInfoGroupByHeadingEnabled: () => this.menuState.keyInfoGroupByHeadingEnabled
   });
 
   private readonly onSwitchProtyle = (event: CustomEvent<{ protyle?: ProtyleLike }>) => {
@@ -632,6 +638,8 @@ export default class DocLinkToolkitPlugin extends Plugin {
         this.setFloatingConfig({ autoPasteOnSelect: enabled }),
       onStartupDocProcessTabEnabledChange: (enabled) =>
         this.setStartupDocProcessTabEnabled(enabled),
+      onKeyInfoGroupByHeadingEnabledChange: (enabled) =>
+        this.setKeyInfoGroupByHeadingEnabled(enabled),
       onMouseGestureEnabledChange: (enabled) => this.setMouseGestureEnabled(enabled),
       onMouseGestureBindingsChange: (bindings) => this.setMouseGestureBindings(bindings),
       onGestureRecordingChange: (recording) =>
@@ -802,6 +810,19 @@ export default class DocLinkToolkitPlugin extends Plugin {
           if (enabled) {
             this.keyInfoController.setActiveTab("doc-process");
           }
+        }
+      }
+    );
+  }
+
+  async setKeyInfoGroupByHeadingEnabled(enabled: boolean) {
+    await this.updateMenuState(
+      (s) => setPluginKeyInfoGroupByHeadingEnabled(s, enabled),
+      {
+        beforePersist: () => {
+          this.keyInfoController.syncGroupByHeadingEnabled(
+            this.menuState.keyInfoGroupByHeadingEnabled
+          );
         }
       }
     );

@@ -30,6 +30,7 @@ type CreatePluginSettingsOptions = {
   debugLogEnabled: boolean;
   autoPasteOnSelect?: boolean;
   startupDocProcessTabEnabled?: boolean;
+  keyInfoGroupByHeadingEnabled?: boolean;
   mouseGestureEnabled?: boolean;
   mouseGestureBindings?: GestureBindings;
   dynamicOutlineEnabled?: boolean;
@@ -45,6 +46,7 @@ type CreatePluginSettingsOptions = {
   onDebugLogEnabledChange: (enabled: boolean) => Promise<void> | void;
   onAutoPasteOnSelectChange?: (enabled: boolean) => Promise<void> | void;
   onStartupDocProcessTabEnabledChange?: (enabled: boolean) => Promise<void> | void;
+  onKeyInfoGroupByHeadingEnabledChange?: (enabled: boolean) => Promise<void> | void;
   onMouseGestureEnabledChange?: (enabled: boolean) => Promise<void> | void;
   onMouseGestureBindingsChange?: (bindings: GestureBindings) => Promise<void> | void;
   onGestureRecordingChange?: (recording: boolean) => void;
@@ -125,6 +127,34 @@ export function createPluginSettings(options: CreatePluginSettingsOptions) {
     });
     hostNormalizedRows.push({
       element: startupControlWrap,
+      tooltip
+    });
+  }
+
+  if (options.onKeyInfoGroupByHeadingEnabledChange) {
+    const groupByHeadingToggle = document.createElement("input");
+    groupByHeadingToggle.className = "b3-switch fn__flex-center";
+    groupByHeadingToggle.type = "checkbox";
+    groupByHeadingToggle.checked = Boolean(options.keyInfoGroupByHeadingEnabled);
+    groupByHeadingToggle.dataset.settingKey = "key-info-group-by-heading";
+    groupByHeadingToggle.addEventListener("change", () => {
+      options.onKeyInfoGroupByHeadingEnabledChange?.(groupByHeadingToggle.checked);
+    });
+
+    const groupByHeadingControlWrap = createElement(
+      "div",
+      "doc-assistant-settings__keyinfo-grouping-control"
+    );
+    groupByHeadingControlWrap.append(groupByHeadingToggle);
+    const tooltip =
+      "开启后，侧面板中的关键内容将按所属标题层级略微缩进显示，点击标题左侧箭头可折叠或展开其下包含的关键内容。";
+
+    setting.addItem({
+      title: "按标题归类关键内容",
+      actionElement: groupByHeadingControlWrap
+    });
+    hostNormalizedRows.push({
+      element: groupByHeadingControlWrap,
       tooltip
     });
   }

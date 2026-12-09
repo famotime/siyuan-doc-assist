@@ -4,6 +4,11 @@ import {
   KeyInfoItem,
   keyInfoItemBadgeText
 } from "@/core/key-info-core";
+import {
+  buildGroupedKeyInfoRows,
+  GroupedKeyInfoRow,
+  isKeyInfoGroupingActive
+} from "@/core/key-info-grouping-core";
 import { refreshDockHeadingColors } from "@/services/key-info-heading-color";
 import {
   consumeKeyInfoListPostRenderAction,
@@ -56,6 +61,7 @@ export type KeyInfoDockState = {
   favoriteActionKeys: string[];
   runningDocActionKeys: string[];
   scrollContextKey: string;
+  groupByHeadingEnabled: boolean;
 };
 
 export type KeyInfoDockCallbacks = {
@@ -98,7 +104,11 @@ const MOUSEDOWN_SELECTION_PRESERVED_ACTION_KEYS = new Set<string>([
 export type CreateKeyInfoDockOptions = {
   startupDocProcessTabEnabled?: boolean;
   initialActiveTab?: DockTabKey;
+  groupByHeadingEnabled?: boolean;
 };
+
+const COLLAPSE_CHEVRON_DOWN_SVG =
+  '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none"></path></svg>';
 
 export function createKeyInfoDock(
   element: HTMLElement,
@@ -121,7 +131,8 @@ export function createKeyInfoDock(
     docActions: [],
     favoriteActionKeys: [],
     runningDocActionKeys: [],
-    scrollContextKey: ""
+    scrollContextKey: "",
+    groupByHeadingEnabled: Boolean(options?.groupByHeadingEnabled)
   };
 
   const {
@@ -411,14 +422,29 @@ export function createKeyInfoDock(
   });
 
   const rowCache = new Map<string, HTMLDivElement>();
+  const collapsedHeadingKeys = new Set<string>();
   let lastRenderIds: string[] = [];
   let lastRenderFilterSignature = "";
   let lastRenderLoading = state.loading;
+  let lastRenderGroupingActive = false;
+
+  const toggleHeadingCollapse = (collapseKey: string) => {
+    if (!collapseKey) {
+      return;
+    }
+    if (collapsedHeadingKeys.has(collapseKey)) {
+      collapsedHeadingKeys.delete(collapseKey);
+    } else {
+      collapsedHeadingKeys.add(collapseKey);
+    }
+    renderList();
+  };
 
   const updateRow = (
     row: HTMLDivElement,
     item: KeyInfoItem,
-    onItemClick?: (item: KeyInfoItem) => void
+    onItemClick?: (item: KeyInfoItem) => void,
+    groupedRow?: GroupedKeyInfoRow
   ) => {
     row.className = "doc-assistant-keyinfo__row";
     row.dataset.keyinfoId = item.id;
@@ -446,6 +472,84 @@ export function createKeyInfoDock(
       row.appendChild(text);
     }
 
+    let collapseBtn = row.querySelector(".doc-assistant-keyinfo__collapse-btn") as HTMLButtonElement | null;
+    let collapseSpacer = row.querySelector(".doc-assistant-keyinfo__collapse-spacer") as HTMLSpanElement | null;
+    let collapseCount = row.querySelector(".doc-assistant-keyinfo__collapse-count") as HTMLSpanElement | null;
+
+    if (groupedRow) {
+      row.classList.add("is-grouped");
+      row.dataset.grouped = "true";
+      row.style.setProperty("--keyinfo-indent", `${groupedRow.indentPx}px`);
+      row.classList.toggle("is-collapsed", groupedRow.collapsed);
+
+      if (groupedRow.isTitle && groupedRow.expandable) {
+        if (collapseSpacer) {
+          collapseSpacer.remove();
+          collapseSpacer = null;
+        }
+        if (!collapseBtn) {
+          collapseBtn = document.createElement("button");
+          collapseBtn.type = "button";
+          collapseBtn.className = "doc-assistant-keyinfo__collapse-btn";
+          collapseBtn.innerHTML = COLLAPSE_CHEVRON_DOWN_SVG;
+          row.insertBefore(collapseBtn, badge);
+        }
+        collapseBtn.classList.toggle("is-collapsed", groupedRow.collapsed);
+        collapseBtn.setAttribute("aria-expanded", String(!groupedRow.collapsed));
+        const toggleLabel = groupedRow.collapsed ? "展开下属关键内容" : "折叠下属关键内容";
+        collapseBtn.setAttribute("aria-label", toggleLabel);
+        collapseBtn.title = toggleLabel;
+        collapseBtn.onmousedown = (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        };
+        collapseBtn.onclick = (event) => {
+          event.stopPropagation();
+          toggleHeadingCollapse(groupedRow.collapseKey);
+        };
+        collapseBtn.onkeydown = (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            event.stopPropagation();
+            toggleHeadingCollapse(groupedRow.collapseKey);
+          }
+        };
+      } else if (groupedRow.isTitle) {
+        if (collapseBtn) {
+          collapseBtn.remove();
+          collapseBtn = null;
+        }
+        if (!collapseSpacer) {
+          collapseSpacer = document.createElement("span");
+          collapseSpacer.className = "doc-assistant-keyinfo__collapse-spacer";
+          collapseSpacer.setAttribute("aria-hidden", "true");
+          row.insertBefore(collapseSpacer, badge);
+        }
+      } else {
+        collapseBtn?.remove();
+        collapseSpacer?.remove();
+      }
+
+      if (groupedRow.collapsed && groupedRow.hiddenCount > 0) {
+        if (!collapseCount) {
+          collapseCount = document.createElement("span");
+          collapseCount.className = "doc-assistant-keyinfo__collapse-count";
+          row.appendChild(collapseCount);
+        }
+        collapseCount.textContent = `+${groupedRow.hiddenCount}`;
+        collapseCount.title = `已折叠 ${groupedRow.hiddenCount} 条内容`;
+      } else {
+        collapseCount?.remove();
+      }
+    } else {
+      row.classList.remove("is-grouped", "is-collapsed");
+      row.removeAttribute("data-grouped");
+      row.style.removeProperty("--keyinfo-indent");
+      collapseBtn?.remove();
+      collapseSpacer?.remove();
+      collapseCount?.remove();
+    }
+
     badge.className = `doc-assistant-keyinfo__badge doc-assistant-keyinfo__badge--${item.type}`;
     badge.textContent = keyInfoItemBadgeText(item);
     const renderedText = formatKeyInfoDockText(item);
@@ -460,10 +564,22 @@ export function createKeyInfoDock(
       row.onmousedown = (event) => {
         event.preventDefault();
       };
-      row.onclick = () => {
+      row.onclick = (event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest(".doc-assistant-keyinfo__collapse-btn")
+        ) {
+          return;
+        }
         onItemClick(item);
       };
       row.onkeydown = (event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest(".doc-assistant-keyinfo__collapse-btn")
+        ) {
+          return;
+        }
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           onItemClick(item);
@@ -497,6 +613,10 @@ export function createKeyInfoDock(
   const renderList = () => {
     refreshDockHeadingColors(root, root.ownerDocument || document);
     const visible = filterKeyInfoDockItems(state.items, state.filter);
+    const groupingActive = isKeyInfoGroupingActive({
+      enabled: state.groupByHeadingEnabled,
+      filter: state.filter
+    });
     if (state.loading && !visible.length) {
       list.replaceChildren();
       const empty = document.createElement("div");
@@ -507,6 +627,7 @@ export function createKeyInfoDock(
       lastRenderIds = [];
       lastRenderFilterSignature = getFilterSignature();
       lastRenderLoading = state.loading;
+      lastRenderGroupingActive = groupingActive;
       applyPostRenderScroll();
       return;
     }
@@ -521,12 +642,15 @@ export function createKeyInfoDock(
       lastRenderIds = [];
       lastRenderFilterSignature = getFilterSignature();
       lastRenderLoading = state.loading;
+      lastRenderGroupingActive = groupingActive;
       applyPostRenderScroll();
       return;
     }
 
     const filterSignature = getFilterSignature();
     const canAppend =
+      !groupingActive &&
+      !lastRenderGroupingActive &&
       lastRenderIds.length > 0 &&
       filterSignature === lastRenderFilterSignature &&
       state.loading === lastRenderLoading &&
@@ -550,20 +674,35 @@ export function createKeyInfoDock(
       lastRenderIds = visible.map((item) => item.id);
       lastRenderFilterSignature = filterSignature;
       lastRenderLoading = state.loading;
+      lastRenderGroupingActive = groupingActive;
       applyPostRenderScroll();
       return;
     }
 
+    const renderEntries: Array<{ item: KeyInfoItem; groupedRow?: GroupedKeyInfoRow }> = [];
+    if (groupingActive) {
+      buildGroupedKeyInfoRows(visible, collapsedHeadingKeys).forEach((groupedRow) => {
+        renderEntries.push({
+          item: groupedRow.item,
+          groupedRow
+        });
+      });
+    } else {
+      visible.forEach((item) => {
+        renderEntries.push({ item });
+      });
+    }
+
     const fragment = document.createDocumentFragment();
     const activeIds = new Set<string>();
-    visible.forEach((item) => {
+    renderEntries.forEach(({ item, groupedRow }) => {
       activeIds.add(item.id);
       let row = rowCache.get(item.id);
       if (!row) {
         row = buildKeyInfoDockRow(item);
         rowCache.set(item.id, row);
       }
-      updateRow(row, item, state.loading ? undefined : handleItemClick);
+      updateRow(row, item, state.loading ? undefined : handleItemClick, groupedRow);
       fragment.appendChild(row);
     });
 
@@ -577,9 +716,10 @@ export function createKeyInfoDock(
     });
 
     list.replaceChildren(fragment);
-    lastRenderIds = visible.map((item) => item.id);
+    lastRenderIds = renderEntries.map((entry) => entry.item.id);
     lastRenderFilterSignature = filterSignature;
     lastRenderLoading = state.loading;
+    lastRenderGroupingActive = groupingActive;
     applyPostRenderScroll();
   };
 
@@ -614,13 +754,18 @@ export function createKeyInfoDock(
       docActions: state.docActions,
       favoriteActionKeys: state.favoriteActionKeys,
       runningDocActionKeys: state.runningDocActionKeys,
-      scrollContextKey: state.scrollContextKey
+      scrollContextKey: state.scrollContextKey,
+      groupByHeadingEnabled: state.groupByHeadingEnabled
     };
     Object.assign(state, next);
     const renderFlags = deriveKeyInfoDockRenderFlags(prevState, state);
     scrollState = updateKeyInfoListScrollContext(scrollState, state.scrollContextKey);
     if (renderFlags.scrollContextChanged) {
       scrollLock = null;
+      collapsedHeadingKeys.clear();
+    }
+    if (!state.groupByHeadingEnabled) {
+      collapsedHeadingKeys.clear();
     }
     renderHeader();
     renderLoadingState();

@@ -12,6 +12,7 @@ export type KeyInfoDockStateSnapshot = {
   favoriteActionKeys: string[];
   runningDocActionKeys: string[];
   scrollContextKey: string;
+  groupByHeadingEnabled?: boolean;
 };
 
 export type KeyInfoDockRenderFlags = {
@@ -33,6 +34,7 @@ export function deriveKeyInfoDockRenderFlags(
       prev.loading !== next.loading ||
       prev.emptyText !== next.emptyText ||
       prev.activeTab !== next.activeTab ||
+      Boolean(prev.groupByHeadingEnabled) !== Boolean(next.groupByHeadingEnabled) ||
       scrollContextChanged,
     renderDocActions:
       prev.docActions !== next.docActions ||

@@ -44,6 +44,7 @@ type KeyInfoControllerDeps = {
   setDocFavoriteActionOrder: (order: ActionKey[]) => Promise<void> | void;
   resolveCanvasPlugin?: () => CanvasPluginLike | null;
   getStartupDocProcessTabEnabled?: () => boolean;
+  getKeyInfoGroupByHeadingEnabled?: () => boolean;
 };
 
 export class KeyInfoController {
@@ -82,6 +83,9 @@ export class KeyInfoController {
         const startupDocProcessTabEnabled = Boolean(
           this.deps.getStartupDocProcessTabEnabled?.()
         );
+        const groupByHeadingEnabled = Boolean(
+          this.deps.getKeyInfoGroupByHeadingEnabled?.()
+        );
         this.keyInfoDock = createKeyInfoDock(
           dock.element,
           {
@@ -99,7 +103,7 @@ export class KeyInfoController {
               void this.deps.setKeyInfoFilter?.(cloneKeyInfoDockFilter(filter) || []);
             }
           },
-          { startupDocProcessTabEnabled }
+          { startupDocProcessTabEnabled, groupByHeadingEnabled }
         );
         const initialFilter = cloneKeyInfoDockFilter(this.deps.getKeyInfoFilter?.());
         if (initialFilter) {
@@ -130,6 +134,10 @@ export class KeyInfoController {
 
   getActiveTab(): DockTabKey | undefined {
     return this.keyInfoDock?.getState().activeTab;
+  }
+
+  syncGroupByHeadingEnabled(enabled: boolean) {
+    this.keyInfoDock?.setState({ groupByHeadingEnabled: Boolean(enabled) });
   }
 
   destroy() {

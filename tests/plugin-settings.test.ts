@@ -180,13 +180,14 @@ describe("plugin settings", () => {
     const setting = settingInstances[1];
     expect(plugin.setting).toBe(setting);
     expect(setting.items[0]?.title).toBe("启动显示“文档处理”页签");
-    expect(setting.items[1]?.title).toBe("鼠标手势");
-    expect(setting.items[1]?.direction).toBe("row");
-    expect(setting.items[2]?.title).toBe("启用命令");
+    expect(setting.items[1]?.title).toBe("按标题归类关键内容");
+    expect(setting.items[2]?.title).toBe("鼠标手势");
     expect(setting.items[2]?.direction).toBe("row");
-    expect(setting.items).toHaveLength(3);
+    expect(setting.items[3]?.title).toBe("启用命令");
+    expect(setting.items[3]?.direction).toBe("row");
+    expect(setting.items).toHaveLength(4);
 
-    const menuRegistrationPanel = setting.items[2]?.actionElement as HTMLElement;
+    const menuRegistrationPanel = setting.items[3]?.actionElement as HTMLElement;
     expect(menuRegistrationPanel.classList.contains("doc-assistant-settings__menu-registration")).toBe(
       true
     );
@@ -486,6 +487,7 @@ describe("plugin settings", () => {
       const setting = settingInstances[1];
       expect(setting.items.map((item) => item.title)).toEqual([
         "启动显示“文档处理”页签",
+        "按标题归类关键内容",
         "鼠标手势",
         "启用命令"
       ]);
@@ -725,7 +727,7 @@ describe("plugin settings", () => {
     expect(modeCheckboxes.every((box) => box.disabled)).toBe(true);
   });
 
-  test("renders settings items in the specified order: 启动显示..., 灵动浮岛, 鼠标手势, 启用命令, AI服务, 调试模式", async () => {
+  test("renders settings items in the specified order: 启动显示..., 按标题归类关键内容, 灵动浮岛, 鼠标手势, 启用命令, AI服务, 调试模式", async () => {
     const { default: DocLinkToolkitPlugin } = await import("@/plugin/plugin-lifecycle");
     const plugin = new DocLinkToolkitPlugin() as any;
     await plugin.onload();
@@ -736,12 +738,57 @@ describe("plugin settings", () => {
     const setting = settingInstances[1];
     expect(setting.items.map((item) => item.title)).toEqual([
       "启动显示“文档处理”页签",
+      "按标题归类关键内容",
       "灵动浮岛",
       "鼠标手势",
       "启用命令",
       "AI 服务",
       "调试模式"
     ]);
+  });
+
+  test("keyInfoGroupByHeadingEnabled toggle defaults to false and syncs open dock state", async () => {
+    const { default: DocLinkToolkitPlugin } = await import("@/plugin/plugin-lifecycle");
+    const plugin = new DocLinkToolkitPlugin() as any;
+    await plugin.onload();
+
+    const dockConfig = plugin.addDock.mock.calls[0]?.[0];
+    const host = document.createElement("div");
+    dockConfig?.init?.({ element: host });
+
+    ALPHA_FEATURE_HIDE_CONFIG.hiddenSettingKeys = [];
+    plugin.openSetting();
+
+    const setting = settingInstances[1];
+    const groupingItem = setting.items.find((item) => item.title === "按标题归类关键内容");
+    expect(groupingItem).toBeDefined();
+    expect(groupingItem?.direction).toBeUndefined();
+
+    const control = groupingItem?.actionElement as HTMLElement;
+    expect(control.classList.contains("doc-assistant-settings__keyinfo-grouping-control")).toBe(true);
+    const toggle = control.querySelector(
+      'input[data-setting-key="key-info-group-by-heading"]'
+    ) as HTMLInputElement;
+    expect(toggle).not.toBeNull();
+    expect(toggle.checked).toBe(false);
+    expect(plugin.keyInfoGroupByHeadingEnabled).toBe(false);
+    expect(plugin.keyInfoController.keyInfoDock?.getState().groupByHeadingEnabled).toBe(false);
+
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event("change"));
+    await Promise.resolve();
+
+    expect(plugin.keyInfoGroupByHeadingEnabled).toBe(true);
+    expect(plugin.keyInfoController.keyInfoDock?.getState().groupByHeadingEnabled).toBe(true);
+
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event("change"));
+    await Promise.resolve();
+
+    expect(plugin.keyInfoGroupByHeadingEnabled).toBe(false);
+    expect(plugin.keyInfoController.keyInfoDock?.getState().groupByHeadingEnabled).toBe(false);
+
+    host.remove();
   });
 
   test("gesture settings panel records new bindings, rejects conflicts and resets to defaults", async () => {
