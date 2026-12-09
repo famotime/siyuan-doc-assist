@@ -766,23 +766,30 @@
     align-items: center;
     gap: 6px;
     width: 100%;
-    padding: 5px 8px;
-    margin: 2px 0;
-    border: none;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    margin: 4px 0 2px;
+    border: 1px solid color-mix(in srgb, var(--b3-border-color) 60%, transparent);
     border-radius: 5px;
-    background: transparent;
-    color: var(--b3-theme-on-surface-light);
-    font-size: 11px;
-    font-weight: 600;
+    background-color: color-mix(in srgb, var(--b3-theme-on-background) 8%, var(--b3-theme-surface));
+    color: var(--b3-theme-on-background);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
     line-height: 1.4;
     text-align: left;
     cursor: pointer;
     user-select: none;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+
+    &:first-child {
+      margin-top: 0;
+    }
 
     &:hover {
-      background-color: var(--b3-theme-surface-lighter);
-      color: var(--b3-theme-on-surface);
+      background-color: color-mix(in srgb, var(--b3-theme-on-background) 13%, var(--b3-theme-surface));
+      border-color: color-mix(in srgb, var(--b3-border-color) 90%, transparent);
+      color: var(--b3-theme-on-background);
     }
 
     &.is-collapsed {
@@ -796,6 +803,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    color: var(--b3-theme-on-surface-light);
     flex-shrink: 0;
     transition: transform 0.14s ease;
 
@@ -809,6 +817,7 @@
   &__doc-section-title {
     flex: 1;
     min-width: 0;
+    font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -818,14 +827,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 5px;
-    border-radius: 8px;
-    font-size: 10px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 9px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--b3-theme-on-surface-light);
-    background-color: color-mix(in srgb, var(--b3-theme-on-surface) 8%, transparent);
+    background-color: color-mix(in srgb, var(--b3-theme-on-surface) 14%, transparent);
     flex-shrink: 0;
   }
 
