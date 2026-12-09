@@ -1206,4 +1206,191 @@ describe("key-info service heading inline merge", () => {
       )
     ).toBe(true);
   });
+
+  test("deduplicates bold, highlight, and tag inside blockquote containers in getDocKeyInfo", async () => {
+    mockKernelSql(
+      [
+        {
+          id: "doc-1",
+          parent_id: "",
+          sort: 0,
+          type: "d",
+          subtype: "",
+          content: "文档标题",
+          markdown: "",
+          memo: "",
+          tag: "引用标签"
+        },
+        {
+          id: "b-1",
+          parent_id: "doc-1",
+          sort: 1,
+          type: "b",
+          subtype: "",
+          content: "引用加粗 引用高亮 #引用标签#",
+          markdown: "> **引用加粗** ==引用高亮== #引用标签#",
+          memo: "",
+          tag: "引用标签"
+        },
+        {
+          id: "p-1",
+          parent_id: "b-1",
+          sort: 2,
+          type: "p",
+          subtype: "",
+          content: "引用加粗 引用高亮 #引用标签#",
+          markdown: "**引用加粗** ==引用高亮== #引用标签#",
+          memo: "",
+          tag: ""
+        }
+      ],
+      [
+        {
+          id: "s-bold",
+          block_id: "p-1",
+          root_id: "doc-1",
+          content: "引用加粗",
+          markdown: "**引用加粗**",
+          type: "textmark strong",
+          block_sort: 2
+        }
+      ]
+    );
+
+    const domRoot = document.createElement("div");
+    const blockquoteEl = document.createElement("div");
+    blockquoteEl.dataset.nodeId = "b-1";
+    const paraEl = document.createElement("div");
+    paraEl.dataset.nodeId = "p-1";
+    const strongEl = document.createElement("span");
+    strongEl.setAttribute("data-type", "strong");
+    strongEl.textContent = "引用加粗";
+    paraEl.appendChild(strongEl);
+    blockquoteEl.appendChild(paraEl);
+    domRoot.appendChild(blockquoteEl);
+
+    const result = await getDocKeyInfo("doc-1", {
+      wysiwyg: { element: domRoot }
+    });
+
+    const boldItems = result.items.filter((item) => item.type === "bold");
+    const highlightItems = result.items.filter((item) => item.type === "highlight");
+    const tagItems = result.items.filter((item) => item.type === "tag");
+
+    expect(boldItems).toHaveLength(1);
+    expect(boldItems[0]).toEqual(
+      expect.objectContaining({
+        blockId: "p-1",
+        text: "引用加粗"
+      })
+    );
+    expect(highlightItems).toHaveLength(1);
+    expect(highlightItems[0]?.blockId).toBe("p-1");
+    expect(tagItems).toHaveLength(1);
+    expect(tagItems[0]?.blockId).toBe("p-1");
+    expect(getBlockKramdownsMock).toHaveBeenCalledWith(["p-1"]);
+  });
+
+  test("does not duplicate bold across nested blockquotes, list-item blockquotes, and callout bodies", async () => {
+    mockKernelSql([
+      {
+        id: "b-outer",
+        parent_id: "doc-1",
+        sort: 1,
+        type: "b",
+        subtype: "",
+        content: "嵌套引用加粗",
+        markdown: "> > **嵌套引用加粗**",
+        memo: "",
+        tag: ""
+      },
+      {
+        id: "b-inner",
+        parent_id: "b-outer",
+        sort: 2,
+        type: "b",
+        subtype: "",
+        content: "嵌套引用加粗",
+        markdown: "> **嵌套引用加粗**",
+        memo: "",
+        tag: ""
+      },
+      {
+        id: "p-nested",
+        parent_id: "b-inner",
+        sort: 3,
+        type: "p",
+        subtype: "",
+        content: "嵌套引用加粗",
+        markdown: "**嵌套引用加粗**",
+        memo: "",
+        tag: ""
+      },
+      {
+        id: "i-1",
+        parent_id: "doc-1",
+        sort: 4,
+        type: "i",
+        subtype: "",
+        content: "列表引用加粗",
+        markdown: "- > **列表引用加粗**",
+        memo: "",
+        tag: ""
+      },
+      {
+        id: "b-in-list",
+        parent_id: "i-1",
+        sort: 5,
+        type: "b",
+        subtype: "",
+        content: "列表引用加粗",
+        markdown: "> **列表引用加粗**",
+        memo: "",
+        tag: ""
+      },
+      {
+        id: "p-in-list",
+        parent_id: "b-in-list",
+        sort: 6,
+        type: "p",
+        subtype: "",
+        content: "列表引用加粗",
+        markdown: "**列表引用加粗**",
+        memo: "",
+        tag: ""
+      },
+      {
+        id: "c-1",
+        parent_id: "doc-1",
+        sort: 7,
+        type: "callout",
+        subtype: "NOTE",
+        content: "提示标题 提示正文加粗",
+        markdown: "> [!NOTE] **提示标题**\n> **提示正文加粗**",
+        memo: "",
+        tag: ""
+      },
+      {
+        id: "p-callout",
+        parent_id: "c-1",
+        sort: 8,
+        type: "p",
+        subtype: "",
+        content: "提示正文加粗",
+        markdown: "**提示正文加粗**",
+        memo: "",
+        tag: ""
+      }
+    ]);
+
+    const result = await getDocKeyInfo("doc-1");
+    const boldItems = result.items.filter((item) => item.type === "bold");
+
+    expect(boldItems.map((item) => ({ blockId: item.blockId, text: item.text }))).toEqual([
+      { blockId: "p-nested", text: "嵌套引用加粗" },
+      { blockId: "p-in-list", text: "列表引用加粗" },
+      { blockId: "c-1", text: "提示标题" },
+      { blockId: "p-callout", text: "提示正文加粗" }
+    ]);
+  });
 });

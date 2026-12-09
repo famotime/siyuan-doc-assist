@@ -17,7 +17,9 @@ import {
 } from "@/services/key-info-order";
 import {
   collectHeadingItems,
-  collectMarkdownAndMetaItems
+  collectMarkdownAndMetaItems,
+  collectParentBlockIdsWithChildren,
+  shouldSkipContainerKramdown
 } from "@/services/key-info-collectors";
 import { KeyInfoDocResult } from "@/services/key-info-model";
 import {
@@ -71,17 +73,13 @@ async function fetchDocKeyInfoUncached(
   }
 
   const hasChildBlocks = rows.some((row) => row.id !== rootId);
+  const parentIdsWithChildren = collectParentBlockIdsWithChildren(rows);
   const kramdownTargetIds = rows
-    .filter((row) => {
-      const rowType = (row.type || "").toLowerCase();
-      if (rowType === "l") {
-        return false;
-      }
-      if (row.id === rootId && rowType === "d" && hasChildBlocks) {
-        return false;
-      }
-      return true;
-    })
+    .filter((row) => !shouldSkipContainerKramdown(row, {
+      rootId,
+      hasChildBlocks,
+      parentIdsWithChildren
+    }))
     .map((row) => row.id);
 
   const [kramdownMap, syOrderMap, spanRows] = await Promise.all([

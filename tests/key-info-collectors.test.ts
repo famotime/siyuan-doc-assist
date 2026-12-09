@@ -104,4 +104,68 @@ describe("key-info-collectors", () => {
     ).toBe(true);
     expect(result.nextOrder).toBeGreaterThan(10);
   });
+
+  test("skips aggregated markdown and meta tags on blockquote and superblock containers with children", () => {
+    const rows = [
+      buildRow({
+        id: "b1",
+        parent_id: "doc-1",
+        type: "b",
+        markdown: "> **引用加粗** #引用标签#",
+        tag: "引用标签",
+        memo: "引用块备注"
+      }),
+      buildRow({
+        id: "p1",
+        parent_id: "b1",
+        type: "p",
+        markdown: "**引用加粗** #引用标签#",
+        tag: "引用标签"
+      }),
+      buildRow({
+        id: "s1",
+        parent_id: "doc-1",
+        type: "s",
+        markdown: "{{{row\n**超级块加粗**\n}}}"
+      }),
+      buildRow({
+        id: "p2",
+        parent_id: "s1",
+        type: "p",
+        markdown: "**超级块加粗**"
+      })
+    ];
+    const blockSortMap = new Map([
+      ["b1", 1],
+      ["p1", 2],
+      ["s1", 3],
+      ["p2", 4]
+    ]);
+
+    const result = collectMarkdownAndMetaItems(rows, {
+      rootId: "doc-1",
+      hasChildBlocks: true,
+      kramdownMap: new Map(),
+      blockSortMap,
+      isListItemWithMappedChild: () => false,
+      getMappedListLineChildId: () => undefined,
+      resolveListLine: () => ({ listItem: false }),
+      startOrder: 0
+    });
+
+    expect(result.markdownInlineItems.filter((item) => item.type === "bold").map((item) => ({
+      blockId: item.blockId,
+      text: item.text
+    }))).toEqual([
+      { blockId: "p1", text: "引用加粗" },
+      { blockId: "p2", text: "超级块加粗" }
+    ]);
+    expect(result.items.filter((item) => item.type === "tag").map((item) => ({
+      blockId: item.blockId,
+      text: item.text
+    }))).toEqual([
+      { blockId: "p1", text: "引用标签" }
+    ]);
+    expect(result.items.some((item) => item.blockId === "b1" && item.type === "remark" && item.text === "引用块备注")).toBe(true);
+  });
 });

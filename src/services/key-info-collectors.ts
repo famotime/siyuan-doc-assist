@@ -9,6 +9,55 @@ import {
 
 type ResolveListLine = (blockId?: string) => { listItem: boolean; listPrefix?: string };
 
+const PURE_CONTAINER_BLOCK_TYPES = new Set([
+  "b",
+  "s",
+  "i",
+  "tabs",
+  "mindmap",
+  "mindmap_item"
+]);
+
+export function collectParentBlockIdsWithChildren(
+  rows: Array<Pick<SqlKeyInfoRow, "parent_id">>
+): Set<string> {
+  const parentIds = new Set<string>();
+  rows.forEach((row) => {
+    const parentId = (row.parent_id || "").trim();
+    if (parentId) {
+      parentIds.add(parentId);
+    }
+  });
+  return parentIds;
+}
+
+export function shouldSkipContainerKramdown(
+  row: Pick<SqlKeyInfoRow, "id" | "type">,
+  options: {
+    rootId: string;
+    hasChildBlocks: boolean;
+    parentIdsWithChildren: Set<string>;
+  }
+): boolean {
+  const rowType = (row.type || "").toLowerCase();
+  if (rowType === "l") {
+    return true;
+  }
+  if (row.id === options.rootId && rowType === "d" && options.hasChildBlocks) {
+    return true;
+  }
+  return (
+    PURE_CONTAINER_BLOCK_TYPES.has(rowType) &&
+    options.parentIdsWithChildren.has(row.id)
+  );
+}
+
+function extractCalloutTitleMarkdown(markdown: string): string {
+  const firstLine = (markdown || "").split(/\r?\n/, 1)[0] || "";
+  const match = firstLine.match(/^\s*>\s*\[![^\]]+\][+-]?\s*(.*)$/);
+  return match ? (match[1] || "").trim() : "";
+}
+
 function hasWholeBlockHighlightStyle(markdown: string): boolean {
   const normalized = (markdown || "").toLowerCase();
   return /(?:^|\n)\{:[^}\n]*style\s*=\s*["'][^"']*(?:background-color|background:|--b3-font-background|color:|--b3-font-color)[^"']*["'][^}\n]*\}\s*$/.test(
@@ -93,6 +142,7 @@ export function collectMarkdownAndMetaItems(
     resolveListLine
   } = options;
   const rowById = new Map(rows.map((row) => [row.id, row]));
+  const parentIdsWithChildren = collectParentBlockIdsWithChildren(rows);
   const inlineTagTextsByRowId = new Map<string, Set<string>>();
 
   const getInlineTagTexts = (rowId: string, markdown: string): Set<string> => {
@@ -114,43 +164,73 @@ export function collectMarkdownAndMetaItems(
     if (!metaTags.length) {
       return [];
     }
-    if ((row.type || "").toLowerCase() === "l") {
+    const rowType = (row.type || "").toLowerCase();
+    if (rowType === "l") {
       return [];
     }
     if (row.id === rootId && hasChildBlocks) {
       return [];
     }
     const mappedChildId = getMappedListLineChildId(row.id);
-    if (!mappedChildId) {
-      return metaTags;
+    if (mappedChildId) {
+      const mappedChildRow = rowById.get(mappedChildId);
+      const mappedChildMarkdown =
+        kramdownMap.get(mappedChildId) || mappedChildRow?.markdown || "";
+      const inlineTagTexts = getInlineTagTexts(mappedChildId, mappedChildMarkdown);
+      if (!inlineTagTexts.size) {
+        return [];
+      }
+      return metaTags.filter((tag) => inlineTagTexts.has(tag));
     }
-    const mappedChildRow = rowById.get(mappedChildId);
-    const mappedChildMarkdown =
-      kramdownMap.get(mappedChildId) || mappedChildRow?.markdown || "";
-    const inlineTagTexts = getInlineTagTexts(mappedChildId, mappedChildMarkdown);
-    if (!inlineTagTexts.size) {
+    const hasChildren = parentIdsWithChildren.has(row.id);
+    if (PURE_CONTAINER_BLOCK_TYPES.has(rowType) && hasChildren) {
       return [];
     }
-    return metaTags.filter((tag) => inlineTagTexts.has(tag));
+    if (rowType === "callout" && hasChildren) {
+      const titleMarkdown = extractCalloutTitleMarkdown(
+        kramdownMap.get(row.id) || row.markdown || ""
+      );
+      if (!titleMarkdown) {
+        return [];
+      }
+      const inlineTagTexts = getInlineTagTexts(row.id, titleMarkdown);
+      if (!inlineTagTexts.size) {
+        return [];
+      }
+      return metaTags.filter((tag) => inlineTagTexts.has(tag));
+    }
+    return metaTags;
   };
   let order = options.startOrder ?? 0;
 
   rows.forEach((row, index) => {
     const rowType = (row.type || "").toLowerCase();
     const blockSort = blockSortMap.get(row.id) ?? index;
-    const isRootDocRow = row.id === rootId && row.type === "d";
+    const hasOwnChildren = parentIdsWithChildren.has(row.id);
+    const isRootDocRow = row.id === rootId && rowType === "d";
     const isListContainerRow = rowType === "l";
-    const shouldExtractMarkdown =
-      (!isRootDocRow || !hasChildBlocks) &&
-      !isListContainerRow &&
-      !isListItemWithMappedChild(row.id);
-    const markdown = shouldExtractMarkdown ?
-        (kramdownMap.get(row.id) || row.markdown || "") :
-      "";
-    const extracted = shouldExtractMarkdown ?
-        extractKeyInfoFromMarkdown(markdown) :
-        [];
-    if (shouldExtractMarkdown && hasWholeBlockHighlightStyle(markdown)) {
+    const isPureContainerWithChildren =
+      PURE_CONTAINER_BLOCK_TYPES.has(rowType) && hasOwnChildren;
+    const isCalloutWithChildren = rowType === "callout" && hasOwnChildren;
+    const shouldSkipFullMarkdown =
+      (isRootDocRow && hasChildBlocks) ||
+      isListContainerRow ||
+      isListItemWithMappedChild(row.id) ||
+      isPureContainerWithChildren;
+    const rawBlockMarkdown = shouldSkipFullMarkdown
+      ? ""
+      : (kramdownMap.get(row.id) || row.markdown || "");
+    const markdown = isCalloutWithChildren
+      ? extractCalloutTitleMarkdown(rawBlockMarkdown)
+      : rawBlockMarkdown;
+    const extracted = markdown
+      ? extractKeyInfoFromMarkdown(markdown)
+      : [];
+    if (
+      !shouldSkipFullMarkdown &&
+      !isCalloutWithChildren &&
+      hasWholeBlockHighlightStyle(rawBlockMarkdown)
+    ) {
       const listLine = resolveListLine(row.id);
       const blockText = cleanInlineText(row.content || "");
       if (blockText) {
